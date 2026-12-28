@@ -26,9 +26,11 @@ export interface Renderer {
 }
 
 export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement, initial: RendererOptions): Renderer | null {
-    const gl = canvas.getContext('webgl2');
+    const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false });
     if (!gl) return null;
 
+    // an opaque canvas is black until the first draw
+    canvas.style.visibility = 'hidden';
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
 
     const resources = createGLResources(gl);
@@ -345,6 +347,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
             stop();
             if (options.paused) drawFrame();
             applyPaused();
+            canvas.style.visibility = '';
         },
 
         detach() {
