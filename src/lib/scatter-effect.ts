@@ -90,8 +90,9 @@ export function createScatterEffect(getOptions: () => ParsedProps, pickCharIdx: 
                     if (eventDt > 0 && eventDt < 0.2) {
                         const vx = (cursor.x - cursorPrev.x) / eventDt;
                         const vy = (cursor.y - cursorPrev.y) / eventDt;
-                        smoothVx = smoothVx * 0.7 + vx * 0.3;
-                        smoothVy = smoothVy * 0.7 + vy * 0.3;
+                        const keep = 0.7 ** (dtSec * 60);
+                        smoothVx = smoothVx * keep + vx * (1 - keep);
+                        smoothVy = smoothVy * keep + vy * (1 - keep);
                     }
                 } else {
                     smoothVx = 0;
@@ -102,8 +103,8 @@ export function createScatterEffect(getOptions: () => ParsedProps, pickCharIdx: 
                     cursorActive = true;
                 }
             } else {
-                smoothVx *= 0.6;
-                smoothVy *= 0.6;
+                smoothVx *= 0.6 ** (dtSec * 60);
+                smoothVy *= 0.6 ** (dtSec * 60);
             }
 
             if (activeCells === 0 && !cursorActive) return;
