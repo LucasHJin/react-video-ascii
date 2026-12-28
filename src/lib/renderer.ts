@@ -56,6 +56,8 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     let rawSize: DevicePixelSize | null = null;
     let animFrameId = 0;
     let running = false;
+    let frameReady = false;
+    let frameCallbackId = 0;
     let lastTime = -1;
     let startTime = -1;
 
@@ -223,6 +225,30 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         spreadEffects.handleClick(x, y);
     };
 
+    const canWatchFrames = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
+
+    const watchFrames = () => {
+        if (!video || !canWatchFrames) return;
+        frameCallbackId = video.requestVideoFrameCallback(() => {
+            frameReady = true;
+            watchFrames();
+        });
+    };
+
+    const hasNewFrame = () => {
+        if (!video || video.readyState < 2) return false;
+        return canWatchFrames ? frameReady : video.currentTime !== lastTime;
+    };
+
+    const uploadMedia = (source: Media) => {
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, resources.texture);
+        // chrome only takes its fast video path for texImage2D
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+        frameReady = false;
+        if (video) lastTime = video.currentTime;
+    };
+
     const drawFrame = () => {
         gl.uniform1i(resources.videoModeLoc, options.videoMode ? 1 : 0);
         gl.uniform1f(resources.brightnessLoc, options.brightness);
@@ -240,13 +266,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
             gl.uniform1f(resources.revealProgressLoc, progress);
         }
 
-        if (video && video.currentTime !== lastTime && video.readyState >= 2) {
-            gl.activeTexture(gl.TEXTURE0);
-            gl.bindTexture(gl.TEXTURE_2D, resources.texture);
-            // chrome only takes its fast video path for texImage2D
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
-            lastTime = video.currentTime;
-        }
+        if (video && hasNewFrame()) uploadMedia(video);
 
         trailEffects.tick(gl, resources.mousePositionsLoc, resources.mouseLifeFracsLoc);
         scatterEffects.tick(gl, canvas);
@@ -263,6 +283,13 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
             gl.useProgram(program);
         }
         gl.drawArrays(gl.TRIANGLES, 0, 6);
+    };
+
+    const releaseMedia = () => {
+        if (frameCallbackId) video?.cancelVideoFrameCallback(frameCallbackId);
+        frameCallbackId = 0;
+        media = null;
+        video = null;
     };
 
     const loop = () => {
@@ -322,10 +349,10 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         },
 
         attach(nextMedia, isOwned) {
+            releaseMedia();
             media = nextMedia;
             owned = isOwned;
             video = nextMedia instanceof HTMLVideoElement ? nextMedia : null;
-            lastTime = -1;
             startTime = -1;
             trailEffects.reset();
             clickEffects.reset();
@@ -340,9 +367,8 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
                 applyDeviceSize({ width: Math.round(cssWidth * dpr), height: Math.round(cssHeight * dpr), cssWidth, cssHeight });
             }
 
-            gl.activeTexture(gl.TEXTURE0);
-            gl.bindTexture(gl.TEXTURE_2D, resources.texture);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, nextMedia);
+            uploadMedia(nextMedia);
+            watchFrames();
 
             loaded = true;
             stop();
@@ -354,13 +380,13 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         detach() {
             stop();
             loaded = false;
-            media = null;
-            video = null;
+            releaseMedia();
         },
 
         destroy() {
             stop();
             loaded = false;
+            releaseMedia();
             unobserve();
             canvas.removeEventListener('mousemove', onMouseMove);
             canvas.removeEventListener('mouseleave', onMouseLeave);
