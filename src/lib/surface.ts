@@ -67,5 +67,7 @@ function createSharedSurface(canvas: HTMLCanvasElement): Surface | null {
 }
 
 export function createSurface(canvas: HTMLCanvasElement): Surface | null {
-    return ownCanvases.has(canvas) || ownCount < MAX_OWN_CONTEXTS ? createOwnSurface(canvas) : createSharedSurface(canvas);
+    const own = ownCanvases.has(canvas) || ownCount < MAX_OWN_CONTEXTS;
+    // a canvas that was shared before can't switch to webgl
+    return (own ? createOwnSurface(canvas) : null) ?? createSharedSurface(canvas);
 }
