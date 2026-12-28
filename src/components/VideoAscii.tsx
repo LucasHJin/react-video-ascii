@@ -83,6 +83,10 @@ function VideoAscii({
     const detachRef = useRef<(() => void) | null>(null);
     const activeMediaRef = useRef<HTMLVideoElement | HTMLImageElement | null>(null);
     const redrawRef = useRef<(() => void) | null>(null);
+    const setupGridRef = useRef<((nc: number) => void) | null>(null);
+    const rebuildScatterAtlasRef = useRef<(() => void) | null>(null);
+    const setupCanvasRef = useRef<((cw: number, ch: number) => void) | null>(null);
+    const loadedRef = useRef(false);
     // update refs inside useEffect (not in render) -> avoids unintentional errors
     useEffect(() => {
         brightnessRef.current = brightness;
@@ -136,11 +140,6 @@ function VideoAscii({
         numCols,
         videoMode,
     ]);
-
-    const setupGridRef = useRef<((nc: number) => void) | null>(null);
-    const rebuildScatterAtlasRef = useRef<(() => void) | null>(null);
-    const setupCanvasRef = useRef<((cw: number, ch: number) => void) | null>(null);
-    const loadedRef = useRef(false);
 
     // numCols change -> refresh atlas/grid textures without full GL reinit
     useEffect(() => {
