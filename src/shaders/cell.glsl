@@ -109,7 +109,7 @@ void main() {
 
     uint glyph = 0u;
     if (!u_videoMode) {
-        glyph = u_shapeMatching ? matchShape(regions) : uint(floor(dot(color, LUMA) * float(u_numChars - 1)));
+        glyph = u_shapeMatching ? matchShape(regions) : uint(dot(color, LUMA) * float(u_numChars - 1) + 0.001);
     }
     outCell = uvec2(glyph, uint(min(effectLight(cellToPixels(cell + 0.5)) * 256.0 + 0.5, 65535.0)));
 }
