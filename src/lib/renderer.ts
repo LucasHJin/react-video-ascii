@@ -220,11 +220,15 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
 
     const canWatchFrames = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
 
+    const onNewFrame = () => {
+        frameReady = true;
+        if (running) schedule();
+    };
+
     const watchFrames = () => {
         if (!video || !canWatchFrames) return;
         frameCallbackId = video.requestVideoFrameCallback(() => {
-            frameReady = true;
-            if (running) schedule();
+            onNewFrame();
             watchFrames();
         });
     };
@@ -281,6 +285,8 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
 
     const releaseMedia = () => {
         if (frameCallbackId) video?.cancelVideoFrameCallback(frameCallbackId);
+        video?.removeEventListener('pause', onNewFrame);
+        video?.removeEventListener('seeked', onNewFrame);
         frameCallbackId = 0;
         cancelAnimationFrame(frameId);
         frameId = 0;
@@ -396,6 +402,9 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
 
             uploadMedia(nextMedia);
             watchFrames();
+            // the frame a video stops on can arrive without a frame callback
+            video?.addEventListener('pause', onNewFrame);
+            video?.addEventListener('seeked', onNewFrame);
 
             loaded = true;
             if (options.paused) drawFrame();
