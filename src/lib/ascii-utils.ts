@@ -67,7 +67,7 @@ function computeShapeVectors(glyphs: string[], cellW: number, fontFamily: string
                 pixels[region]++;
             }
         }
-        for (let i = 0; i < 6; ++i) vector[i] /= pixels[i];
+        for (let i = 0; i < 6; ++i) vector[i] /= pixels[i] || 1;
 
         shapeData.push({char, vector});
     }
