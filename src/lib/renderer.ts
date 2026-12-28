@@ -165,8 +165,8 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
 
     const setupCrop = () => {
         const mediaSize = getMediaSize();
-        if (mediaSize.width === 0 || mediaSize.height === 0) return;
         croppedFor = mediaSize;
+        if (mediaSize.width === 0 || mediaSize.height === 0) return;
         const mediaAR = mediaSize.width / mediaSize.height;
         const displayAR = canvasW / canvasH;
         let scaleX = 1.0;
