@@ -38,8 +38,6 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     const resources = createGLResources(gl);
     if (!resources) return null;
 
-    const { chars, charMode, revealEffectFlag, revealEnabled, revealDuration } = initial;
-
     const params = createParams(gl);
     let options = initial;
     let media: Media | null = null;
@@ -65,9 +63,6 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     let lastTime = -1;
     let startTime = -1;
 
-    params.setInt('shapeMatching', charMode === 'shape');
-    params.setInt('revealType', revealEffectFlag);
-
     const getOptions = () => options;
     const scatterEffects = createScatterEffect(getOptions);
     const trailEffects = createMouseTrail(getOptions);
@@ -83,7 +78,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
             : { width: media?.naturalWidth ?? 0, height: media?.naturalHeight ?? 0 };
 
     const buildAtlas = () => {
-        const glyphs = chars + options.scatterChars;
+        const glyphs = options.chars + options.scatterChars;
         hiddenCanvas.width = glyphs.length * charW;
         hiddenCanvas.height = charH;
         hiddenCtx.font = `${charH}px monospace`;
@@ -96,7 +91,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         }
         resources.select('atlas');
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, hiddenCanvas);
-        params.setInt('numChars', chars.length);
+        params.setInt('numChars', options.chars.length);
     };
 
     const uploadState = (name: 'scatterState' | 'spreadState'): UploadState => cells => {
@@ -105,7 +100,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     };
 
     const buildShapeVectors = () => {
-        const shapeData = computeShapeVectors(chars, charW, charH);
+        const shapeData = computeShapeVectors(options.chars, charW, charH);
         // row 0: components [v0,v1,v2,v3], row 1: components [v4,v5,_,_]
         const numChars = shapeData.length;
         const charVectorData = new Float32Array(numChars * 8);
@@ -117,6 +112,11 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, numChars, 2, 0, gl.RGBA, gl.FLOAT, charVectorData);
     };
 
+    const buildGlyphs = () => {
+        if (options.charMode === 'shape') buildShapeVectors();
+        buildAtlas();
+    };
+
     const setupCells = () => {
         const nextCharW = Math.max(1, Math.floor(canvasW / options.numCols));
         if (nextCharW === charW) return;
@@ -126,8 +126,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         hiddenCtx.font = `${probe}px monospace`;
         charH = Math.max(1, Math.round(probe * charW / hiddenCtx.measureText('M').width));
         params.setInt('cellSize', charW, charH);
-        if (charMode === 'shape') buildShapeVectors();
-        buildAtlas();
+        buildGlyphs();
     };
 
     const setupGrid = () => {
@@ -247,10 +246,9 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         params.setInt('spreadEffect', options.spreadEnabled);
         params.setFloat('mouseBrightness', options.mouseBrightness);
 
-        if (revealEnabled) {
-            const progress = startTime < 0 ? 0.0 : Math.min(1.0, (performance.now() - startTime) / (revealDuration * 1000));
-            params.setFloat('revealProgress', progress);
-        }
+        params.setInt('shapeMatching', options.charMode === 'shape');
+        params.setInt('revealType', options.revealEffectFlag);
+        params.setFloat('revealProgress', startTime < 0 ? 0 : (performance.now() - startTime) / (options.revealDuration * 1000));
 
         if (video && hasNewFrame()) uploadMedia(video);
 
@@ -283,7 +281,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         video = null;
     };
 
-    const isRevealing = () => revealEnabled && performance.now() - startTime < revealDuration * 1000;
+    const isRevealing = () => options.revealEnabled && performance.now() - startTime < options.revealDuration * 1000;
 
     const isAnimating = () => running && (
         isRevealing() || trailEffects.isActive() || scatterEffects.isActive() ||
@@ -352,9 +350,10 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
             options = next;
             if (loaded) {
                 if (next.numCols !== prev.numCols) setupGrid();
-                if (next.scatterChars !== prev.scatterChars) {
-                    buildAtlas();
-                    scatterEffects.reset();
+                if (next.chars !== prev.chars || next.charMode !== prev.charMode || next.scatterChars !== prev.scatterChars) buildGlyphs();
+                if (next.scatterChars !== prev.scatterChars) scatterEffects.reset();
+                if (next.revealEffectFlag !== prev.revealEffectFlag || next.revealDuration !== prev.revealDuration) {
+                    startTime = running ? performance.now() : -1;
                 }
                 if (next.numCols !== prev.numCols || next.cropFocus !== prev.cropFocus) setupCrop();
                 if (next.maxDpr !== prev.maxDpr && rawSize) applyDeviceSize(rawSize);

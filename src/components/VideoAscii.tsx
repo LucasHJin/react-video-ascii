@@ -2,7 +2,7 @@ import { useRef, useEffect } from "react";
 import { DEFAULT_CHARS, parseProps, resolveMediaType } from "../lib/ascii-props";
 import type { Props } from "../lib/ascii-props";
 import { createRenderer } from "../lib/renderer";
-import type { Media, Renderer, RendererOptions } from "../lib/renderer";
+import type { Renderer, RendererOptions } from "../lib/renderer";
 
 function VideoAscii({
         src,
@@ -28,7 +28,6 @@ function VideoAscii({
     const imageRef = useRef<HTMLImageElement | null>(null);
     const containerRef = useRef<HTMLDivElement | null>(null);
     const rendererRef = useRef<Renderer | null>(null);
-    const activeMediaRef = useRef<Media | null>(null);
 
     const external = src === undefined;
     const isImage = src !== undefined && resolveMediaType(src, mediaType) === 'image';
@@ -37,7 +36,6 @@ function VideoAscii({
         ...parseProps(numColsRaw, brightnessRaw, saturationRaw, bgOpacityRaw, mouseEffect, clickEffect, revealEffect, maxDpr),
         chars, charMode, videoMode, cropFocus, paused,
     };
-    const { revealEnabled, revealDuration, revealEffectFlag } = options;
     const optionsRef = useRef(options);
 
     useEffect(() => {
@@ -49,12 +47,11 @@ function VideoAscii({
         if (!canvasRef.current || !containerRef.current) return;
         const renderer = createRenderer(canvasRef.current, containerRef.current, optionsRef.current);
         rendererRef.current = renderer;
-        if (activeMediaRef.current) renderer?.attach(activeMediaRef.current, !external);
         return () => {
             rendererRef.current = null;
             renderer?.destroy();
         };
-    }, [external, charMode, chars, revealEffectFlag, revealDuration, revealEnabled]);
+    }, []);
 
     useEffect(() => {
         const media = external ? mediaProp : isImage ? imageRef.current : videoRef.current;
@@ -67,7 +64,6 @@ function VideoAscii({
         let currentVidIndex = 0;
 
         const onLoaded = () => {
-            activeMediaRef.current = media;
             rendererRef.current?.attach(media, !external);
         };
 
@@ -108,7 +104,6 @@ function VideoAscii({
             } else {
                 image?.removeEventListener("load", onLoaded);
             }
-            activeMediaRef.current = null;
             rendererRef.current?.detach();
         };
     }, [src, mediaProp, external, isImage]);
