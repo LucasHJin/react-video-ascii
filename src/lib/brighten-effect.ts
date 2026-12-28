@@ -13,6 +13,11 @@ export function createMouseTrail(getOptions: () => ParsedProps) {
             }
         },
 
+        isActive() {
+            const newest = trail.at(-1);
+            return getOptions().brightenEnabled && !!newest && performance.now() - newest.t < getOptions().duration * 1000;
+        },
+
         reset() {
             trail.length = 0;
         },

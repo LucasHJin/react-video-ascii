@@ -51,10 +51,15 @@ export function createSpreadEffect(getOptions: () => ParsedProps) {
                 return;
             }
             const k = row * gridCols + col;
+            if (activeCells === 0) lastFrameMs = performance.now(); // drawing had stopped
             if (cellPhase[k] === 0) activeCells++;
             cellChar[k] = 1 + pickCharIdx(); // set char
             cellPhase[k] = 1; // set phase to expanding
             expandUntil = performance.now() + getOptions().spreadExpandDuration * 1000; // expand for duration
+        },
+
+        isActive() {
+            return getOptions().spreadEnabled && activeCells > 0;
         },
 
         tick(gl: WebGL2RenderingContext) {

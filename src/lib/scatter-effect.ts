@@ -12,6 +12,7 @@ export function createScatterEffect(getOptions: () => ParsedProps) {
     let smoothVy = 0;
     let lastFrameMs = -1;
     let activeCells = 0;
+    const CURSOR_ACTIVE_MS = 80;
     const pickCharIdx = (): number => Math.floor(Math.random() * getOptions().scatterChars.length); // pick random scatter char
 
     let gridCols = 0;
@@ -62,6 +63,11 @@ export function createScatterEffect(getOptions: () => ParsedProps) {
             smoothVy = 0;
         },
 
+        isActive() {
+            return getOptions().scatterEnabled &&
+                (activeCells > 0 || (cursor !== null && performance.now() - cursor.t < CURSOR_ACTIVE_MS));
+        },
+
         reset(gl: WebGL2RenderingContext) {
             // rebuild the state texture (index values) and reset cellChar indices
             cellChar.fill(0);
@@ -76,13 +82,14 @@ export function createScatterEffect(getOptions: () => ParsedProps) {
         tick(gl: WebGL2RenderingContext, canvas: HTMLCanvasElement) {
             if (!getOptions().scatterEnabled || gridCols === 0 || gridRows === 0) return;
             const now = performance.now();
+            if (now - lastFrameMs > 100) smoothVx = smoothVy = 0; // drawing had stopped
             const dtSec = lastFrameMs < 0 ? 0 : Math.min(0.1, (now - lastFrameMs) / 1000); // time since last frame
             lastFrameMs = now;
             const radiusPx = Math.min(canvas.width, canvas.height) * getOptions().mouseRadius;
 
             // movement gate -> if no movement then erode cursor circle
             let cursorActive = false;
-            if (cursor && now - cursor.t < 80) { // cursor moved in last 80ms
+            if (cursor && now - cursor.t < CURSOR_ACTIVE_MS) {
                 if (cursorPrev) {
                     const eventDt = (cursor.t - cursorPrev.t) / 1000;
                     // compute smooth velocity

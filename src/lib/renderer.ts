@@ -54,7 +54,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     let canvasH = 0;
     let pixelScale = 1;
     let rawSize: DevicePixelSize | null = null;
-    let animFrameId = 0;
+    let frameId = 0;
     let running = false;
     let frameReady = false;
     let frameCallbackId = 0;
@@ -217,12 +217,14 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         const t = performance.now();
         trailEffects.handleMouseMove(x, y, t);
         scatterEffects.handleMouseMove(x, y, t);
+        wake();
     };
     const onMouseLeave = () => scatterEffects.handleMouseLeave();
     const onClick = (e: MouseEvent) => {
         const { x, y } = toCanvasCoords(e);
         clickEffects.handleClick(x, y);
         spreadEffects.handleClick(x, y);
+        wake();
     };
 
     const canWatchFrames = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
@@ -231,6 +233,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         if (!video || !canWatchFrames) return;
         frameCallbackId = video.requestVideoFrameCallback(() => {
             frameReady = true;
+            if (running) schedule();
             watchFrames();
         });
     };
@@ -292,9 +295,27 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         video = null;
     };
 
-    const loop = () => {
+    const isRevealing = () => revealEnabled && performance.now() - startTime < revealDuration * 1000;
+
+    const isAnimating = () => running && (
+        isRevealing() || trailEffects.isActive() || scatterEffects.isActive() ||
+        clickEffects.isActive() || spreadEffects.isActive() || (video !== null && !canWatchFrames)
+    );
+
+    const schedule = () => {
+        if (!frameId) frameId = requestAnimationFrame(tick);
+    };
+
+    const tick = () => {
+        frameId = 0;
+        // checked before drawing, so one more frame clears an effect that has just ended
+        const animating = isAnimating();
         drawFrame();
-        animFrameId = requestAnimationFrame(loop);
+        if (animating) schedule();
+    };
+
+    const wake = () => {
+        if (isAnimating()) schedule();
     };
 
     const redraw = () => {
@@ -305,13 +326,14 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         if (running) return;
         running = true;
         if (startTime < 0) startTime = performance.now();
-        animFrameId = requestAnimationFrame(loop);
-        drawFrame();
+        cancelAnimationFrame(frameId);
+        tick();
     };
 
     const stop = () => {
         running = false;
-        cancelAnimationFrame(animFrameId);
+        cancelAnimationFrame(frameId);
+        frameId = 0;
     };
 
     const applyPaused = () => {

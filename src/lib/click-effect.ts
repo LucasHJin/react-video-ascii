@@ -16,6 +16,10 @@ export function createClickEffect(getOptions: () => ParsedProps, getPixelScale: 
             }
         },
 
+        isActive() {
+            return getOptions().clickEnabled && ripples.length > 0;
+        },
+
         reset() {
             ripples.length = 0;
         },
