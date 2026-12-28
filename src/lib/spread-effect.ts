@@ -1,16 +1,7 @@
-interface SpreadRefs {
-    spreadEnabledRef: { current: boolean };
-    scatterCharsRef: { current: string };
-    spreadExpandDurationRef: { current: number };
-    spreadSpeedRef: { current: number };
-}
+import type { ParsedProps } from './ascii-props';
+import type { UploadState } from './renderer';
 
-export function createSpreadEffect({
-    spreadEnabledRef,
-    scatterCharsRef,
-    spreadExpandDurationRef,
-    spreadSpeedRef,
-}: SpreadRefs) {
+export function createSpreadEffect(getOptions: () => ParsedProps) {
     let cellChar = new Uint8Array(0);
     let cellPhase = new Uint8Array(0); // 0 = inactive, 1 = expanding, 2 = eroding
 
@@ -20,60 +11,65 @@ export function createSpreadEffect({
     let charH = 1;
     let gridOffX = 0;
     let gridOffY = 0;
-    let _spreadStateTexture: WebGLTexture | null = null;
+    let upload: UploadState = () => {};
     let lastFrameMs = -1;
     let expandUntil = -1;
+    let activeCells = 0;
 
-    const pickCharIdx = () => Math.floor(Math.random() * scatterCharsRef.current.length);
+    const pickCharIdx = () => Math.floor(Math.random() * getOptions().scatterChars.length);
     const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]] as const;
 
     return {
         // called when grid resizes -> allocate arrays for cellChar and cellPhase (which to show, what state)
-        setup(gl: WebGL2RenderingContext, cols: number, rows: number, cw: number, ch: number, offX: number, offY: number, spreadStateTexture: WebGLTexture) {
-            gridCols = cols;
-            gridRows = rows;
+        setup(cols: number, rows: number, cw: number, ch: number, offX: number, offY: number, uploadState: UploadState) {
             charW = cw;
             charH = ch;
             gridOffX = offX;
             gridOffY = offY;
-            _spreadStateTexture = spreadStateTexture;
+            upload = uploadState;
+            if (cols === gridCols && rows === gridRows) return;
+            gridCols = cols;
+            gridRows = rows;
 
             const cellCount = cols * rows;
             cellChar = new Uint8Array(cellCount);
             cellPhase = new Uint8Array(cellCount);
             expandUntil = -1;
             lastFrameMs = -1;
+            activeCells = 0;
 
-            gl.activeTexture(gl.TEXTURE6);
-            gl.bindTexture(gl.TEXTURE_2D, spreadStateTexture);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, cols, rows, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, cellChar);
+            upload(cellChar);
         },
 
-        handleClick(e: MouseEvent, canvas: HTMLCanvasElement) {
-            if (!spreadEnabledRef.current || gridCols === 0) {
+        handleClick(x: number, y: number) {
+            if (!getOptions().spreadEnabled || gridCols === 0) {
                 return;
             }
-            const rect = canvas.getBoundingClientRect();
-            const x = (e.clientX - rect.left) * (canvas.width / rect.width);
-            const y = (e.clientY - rect.top) * (canvas.height / rect.height);
             const col = Math.floor((x - gridOffX) / charW);
             const row = Math.floor((y - gridOffY) / charH);
             if (col < 0 || col >= gridCols || row < 0 || row >= gridRows) {
                 return;
             }
             const k = row * gridCols + col;
+            if (activeCells === 0) lastFrameMs = performance.now(); // drawing had stopped
+            if (cellPhase[k] === 0) activeCells++;
             cellChar[k] = 1 + pickCharIdx(); // set char
             cellPhase[k] = 1; // set phase to expanding
-            expandUntil = performance.now() + spreadExpandDurationRef.current * 1000; // expand for duration
+            expandUntil = performance.now() + getOptions().spreadExpandDuration * 1000; // expand for duration
         },
 
-        tick(gl: WebGL2RenderingContext) {
-            if (!spreadEnabledRef.current || gridCols === 0 || gridRows === 0) {
+        isActive() {
+            return getOptions().spreadEnabled && activeCells > 0;
+        },
+
+        tick() {
+            if (!getOptions().spreadEnabled || gridCols === 0 || gridRows === 0) {
                 return;
             }
             const now = performance.now();
             const dtSec = lastFrameMs < 0 ? 0 : Math.min(0.1, (now - lastFrameMs) / 1000);
             lastFrameMs = now;
+            if (activeCells === 0) return;
 
             const expanding = expandUntil > 0 && now < expandUntil;
 
@@ -106,9 +102,10 @@ export function createSpreadEffect({
                                 if (cellPhase[nk] !== 0) {
                                     continue;
                                 }
-                                if (Math.random() < spreadSpeedRef.current * dtSec) { // probability of being activated
+                                if (Math.random() < getOptions().spreadSpeed * dtSec) { // probability of being activated
                                     cellChar[nk] = 1 + pickCharIdx();
                                     cellPhase[nk] = 1;
+                                    activeCells++;
                                 }
                             }
                         } else if (cellPhase[k] === 2) {
@@ -117,9 +114,10 @@ export function createSpreadEffect({
                                 const nr = row + dr, nc = col + dc;
                                 const isOutside = nr < 0 || nr >= gridRows || nc < 0 || nc >= gridCols;
                                 if (isOutside || cellChar[nr * gridCols + nc] === 0) {
-                                    if (Math.random() < spreadSpeedRef.current * dtSec) { // probability of being deactivated
+                                    if (Math.random() < getOptions().spreadSpeed * dtSec) { // probability of being deactivated
                                         cellChar[k] = 0;
                                         cellPhase[k] = 0;
+                                        activeCells--;
                                     }
                                     break;
                                 }
@@ -129,9 +127,7 @@ export function createSpreadEffect({
                 }
             }
 
-            gl.activeTexture(gl.TEXTURE6);
-            gl.bindTexture(gl.TEXTURE_2D, _spreadStateTexture!);
-            gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gridCols, gridRows, gl.RED_INTEGER, gl.UNSIGNED_BYTE, cellChar);
+            upload(cellChar);
         },
     };
 }

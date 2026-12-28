@@ -1,14 +1,8 @@
 import { useRef, useEffect } from "react";
-import { computeShapeVectors } from "../lib/ascii-utils";
 import { DEFAULT_CHARS, parseProps, resolveMediaType } from "../lib/ascii-props";
 import type { Props } from "../lib/ascii-props";
-import { createGLResources } from "../lib/create-gl-resources";
-import { createScatterEffect } from "../lib/scatter-effect";
-import { createMouseTrail } from "../lib/brighten-effect";
-import { createClickEffect } from "../lib/click-effect";
-import { createSpreadEffect } from "../lib/spread-effect";
-import { observeDevicePixelSize } from "../lib/device-pixel-size";
-import type { DevicePixelSize } from "../lib/device-pixel-size";
+import { createRenderer } from "../lib/renderer";
+import type { Renderer, RendererOptions } from "../lib/renderer";
 
 function VideoAscii({
         src,
@@ -26,569 +20,38 @@ function VideoAscii({
         charMode = 'shape',
         className,
         cropFocus = 'center',
-        maxDpr: maxDprRaw,
+        maxDpr,
         paused = false,
     }: Props) {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const imageRef = useRef<HTMLImageElement | null>(null);
     const containerRef = useRef<HTMLDivElement | null>(null);
-    const atlasTextureRef = useRef<WebGLTexture | null>(null);
-    const scatterAtlasTextureRef = useRef<WebGLTexture | null>(null);
+    const rendererRef = useRef<Renderer | null>(null);
 
-    const { numCols, brightness, saturation, bgOpacity,
-            mouseEnabled, mouseStyle, brightenEnabled, scatterEnabled,
-            scatterChars, trailLen, trailDecay, duration, mouseRadius, mouseBrightness,
-            clickEnabled, clickBrightness, clickSpeed,
-            spreadEnabled, spreadExpandDuration, spreadSpeed,
-            revealEnabled, revealDuration, revealEffectFlag,
-            maxDpr,
-    } = parseProps(numColsRaw, brightnessRaw, saturationRaw, bgOpacityRaw, mouseEffect, clickEffect, revealEffect, maxDprRaw);
     const external = src === undefined;
     const isImage = src !== undefined && resolveMediaType(src, mediaType) === 'image';
 
-    // refs for props that update dynamically without full GL reinit
-    const brightnessRef = useRef(brightness);
-    const saturationRef = useRef(saturation);
-    const bgOpacityRef = useRef(bgOpacity);
-    const mouseEnabledRef = useRef(mouseEnabled);
-    const mouseStyleRef = useRef(mouseStyle);
-    const brightenEnabledRef = useRef(brightenEnabled);
-    const scatterEnabledRef = useRef(scatterEnabled);
-    const mouseBrightnessRef = useRef(mouseBrightness);
-    const mouseRadiusRef = useRef(mouseRadius);
-    const trailLenRef = useRef(trailLen);
-    const trailDecayRef = useRef(trailDecay);
-    const durationRef = useRef(duration);
-    const scatterCharsRef = useRef(scatterChars);
-    const clickEnabledRef = useRef(clickEnabled);
-    const clickBrightnessRef = useRef(clickBrightness);
-    const clickSpeedRef = useRef(clickSpeed);
-    const spreadEnabledRef = useRef(spreadEnabled);
-    const spreadExpandDurationRef = useRef(spreadExpandDuration);
-    const spreadSpeedRef = useRef(spreadSpeed);
-    const numColsRef = useRef(numCols);
-    const videoModeRef = useRef(videoMode);
-    const cropFocusRef = useRef<'left' | 'center' | 'right'>(cropFocus);
-    const containerWRef = useRef(0);
-    const containerHRef = useRef(0);
-    const maxDprRef = useRef(maxDpr);
-    const pixelScaleRef = useRef(1);
-    const rawSizeRef = useRef<DevicePixelSize | null>(null);
-    const applyDeviceSizeRef = useRef<((s: DevicePixelSize) => void) | null>(null);
-    const pausedRef = useRef(paused);
-    const pauseRef = useRef<(() => void) | null>(null);
-    const resumeRef = useRef<(() => void) | null>(null);
-    const attachRef = useRef<((media: HTMLVideoElement | HTMLImageElement) => void) | null>(null);
-    const detachRef = useRef<(() => void) | null>(null);
-    const activeMediaRef = useRef<HTMLVideoElement | HTMLImageElement | null>(null);
-    const redrawRef = useRef<(() => void) | null>(null);
-    // update refs inside useEffect (not in render) -> avoids unintentional errors
-    useEffect(() => {
-        brightnessRef.current = brightness;
-        saturationRef.current = saturation;
-        bgOpacityRef.current = bgOpacity;
-        mouseEnabledRef.current = mouseEnabled;
-        mouseStyleRef.current = mouseStyle;
-        brightenEnabledRef.current = brightenEnabled;
-        scatterEnabledRef.current = scatterEnabled;
-        mouseBrightnessRef.current = mouseBrightness;
-        mouseRadiusRef.current = mouseRadius;
-        trailLenRef.current = trailLen;
-        trailDecayRef.current = trailDecay;
-        durationRef.current = duration;
-        // rebuild immediately after ref -> no effect ordering ambiguity
-        if (scatterCharsRef.current !== scatterChars && loadedRef.current) {
-            scatterCharsRef.current = scatterChars;
-            rebuildScatterAtlasRef.current?.();
-        } else {
-            scatterCharsRef.current = scatterChars;
-        }
-        clickEnabledRef.current = clickEnabled;
-        clickBrightnessRef.current = clickBrightness;
-        clickSpeedRef.current = clickSpeed;
-        spreadEnabledRef.current = spreadEnabled;
-        spreadExpandDurationRef.current = spreadExpandDuration;
-        spreadSpeedRef.current = spreadSpeed;
-        numColsRef.current = numCols;
-        videoModeRef.current = videoMode;
-        redrawRef.current?.();
-    }, [
-        brightness,
-        saturation,
-        bgOpacity,
-        mouseEnabled,
-        mouseStyle,
-        brightenEnabled,
-        scatterEnabled,
-        mouseBrightness,
-        mouseRadius,
-        trailLen,
-        trailDecay,
-        duration,
-        scatterChars,
-        clickEnabled,
-        clickBrightness,
-        clickSpeed,
-        spreadEnabled,
-        spreadExpandDuration,
-        spreadSpeed,
-        numCols,
-        videoMode,
-    ]);
-
-    const setupGridRef = useRef<((nc: number) => void) | null>(null);
-    const rebuildScatterAtlasRef = useRef<(() => void) | null>(null);
-    const setupCanvasRef = useRef<((cw: number, ch: number) => void) | null>(null);
-    const loadedRef = useRef(false);
-
-    // numCols change -> refresh atlas/grid textures without full GL reinit
-    useEffect(() => {
-        if (loadedRef.current) {
-            setupGridRef.current?.(numCols);
-            redrawRef.current?.();
-        }
-    }, [numCols]);
-
-    // cropFocus change -> recompute crop uniforms without full GL reinit
-    useEffect(() => {
-        cropFocusRef.current = cropFocus;
-        if (loadedRef.current && containerWRef.current > 0) {
-            setupCanvasRef.current?.(containerWRef.current, containerHRef.current);
-        }
-    }, [cropFocus]);
+    const options: RendererOptions = {
+        ...parseProps(numColsRaw, brightnessRaw, saturationRaw, bgOpacityRaw, mouseEffect, clickEffect, revealEffect, maxDpr),
+        chars, charMode, videoMode, cropFocus, paused,
+    };
+    const optionsRef = useRef(options);
 
     useEffect(() => {
-        maxDprRef.current = maxDpr;
-        if (loadedRef.current && rawSizeRef.current) {
-            applyDeviceSizeRef.current?.(rawSizeRef.current);
-        }
-    }, [maxDpr]);
-
-    // paused change -> stop/start the render loop without full GL reinit
-    useEffect(() => {
-        pausedRef.current = paused;
-        if (paused) {
-            pauseRef.current?.();
-        } else {
-            resumeRef.current?.();
-        }
-    }, [paused]);
+        optionsRef.current = options;
+        rendererRef.current?.update(options);
+    });
 
     useEffect(() => {
-        loadedRef.current = false;
-
-        let shapeData: { char: string, vector: number[] }[] = [];
-        let gridCols = 0;
-        let gridRows = 0;
-        let charW = 1;
-        let charH = 1;
-        let gridOffsetX = 0;
-        let gridOffsetY = 0;
-        let containerW = 0;
-        let containerH = 0;
-        let media: HTMLVideoElement | HTMLImageElement | null = null;
-        let video: HTMLVideoElement | null = null;
-
-        const canvas = canvasRef.current;
-        if (!canvas) return;
-
-        const getMediaSize = () =>
-            media instanceof HTMLVideoElement
-                ? { width: media.videoWidth, height: media.videoHeight }
-                : media
-                    ? { width: media.naturalWidth, height: media.naturalHeight }
-                    : { width: 0, height: 0 };
-
-        const gl = canvas.getContext("webgl2");
-        if (!gl) return;
-
-        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-
-        // all gl textures, uniform locations, etc. in resources
-        const resources = createGLResources(gl);
-        if (!resources) return;
-
-        const { program, pass1Program } = resources;
-        atlasTextureRef.current = resources.atlasTexture;
-        scatterAtlasTextureRef.current = resources.scatterAtlasTexture;
-
-        gl.uniform1i(resources.shapeMatchingLoc, charMode === 'shape' ? 1 : 0);
-        gl.uniform1i(resources.revealEffectFlagLoc, revealEffectFlag);
-        gl.uniform1f(resources.revealProgressLoc, 0.0);
-
-        // create effect handlers
-        const scatterEffects = createScatterEffect({ scatterEnabledRef, mouseRadiusRef, durationRef, scatterCharsRef });
-        const trailEffects = createMouseTrail({ brightenEnabledRef, trailLenRef, durationRef, trailDecayRef });
-        const clickEffects = createClickEffect({ clickEnabledRef, clickSpeedRef, clickBrightnessRef, pixelScaleRef });
-        const spreadEffects = createSpreadEffect({ spreadEnabledRef, scatterCharsRef, spreadExpandDurationRef, spreadSpeedRef });
-
-        let animFrameId = 0;
-        let running = false;
-        let lastTime = -1;
-        let startTime = -1;
-
-        // extract hiddenCtx (use it for all reusable writing)
-        const hiddenCanvas = document.createElement('canvas');
-        const hiddenCtx = hiddenCanvas.getContext('2d')!;
-
-        // sets up new character grid based on column count
-        const setupGrid = (nc: number) => {
-            // use stable container dimensions to prevent cumulative shrinkage from rounding feedback
-            const baseW = containerW > 0 ? containerW : canvas.width;
-            const baseH = containerH > 0 ? containerH : canvas.height;
-            charW = Math.max(1, Math.floor(baseW / nc)); // num pixels per char (width)
-            // probe and scale to find charH
-            const probe = charW * 2;
-            hiddenCtx.font = `${probe}px monospace`;
-            // try a font size of double width, find actually how wide it is, use this as scale factor
-            charH = Math.max(1, Math.round(probe * charW / hiddenCtx.measureText('M').width));
-
-            gridCols = Math.ceil(baseW / charW);
-            gridRows = Math.ceil(baseH / charH);
-
-            gridOffsetX = Math.floor((baseW - gridCols * charW) / 2);
-            gridOffsetY = Math.floor((baseH - gridRows * charH) / 2);
-            gl.viewport(0, 0, canvas.width, canvas.height);
-            gl.useProgram(program);
-            gl.uniform2f(resources.resLoc, canvas.width, canvas.height);
-            gl.uniform2f(resources.gridOffsetLoc, gridOffsetX, gridOffsetY);
-            gl.useProgram(pass1Program);
-            gl.uniform2f(resources.p1ResLoc, canvas.width, canvas.height);
-            gl.uniform2f(resources.p1GridOffsetLoc, gridOffsetX, gridOffsetY);
-            gl.useProgram(program);
-
-            // resize for scatter and spread effects
-            scatterEffects.setup(gl, gridCols, gridRows, charW, charH, gridOffsetX, gridOffsetY, resources.scatterStateTexture);
-            spreadEffects.setup(gl, gridCols, gridRows, charW, charH, gridOffsetX, gridOffsetY, resources.spreadStateTexture);
-
-            if (charMode === 'shape') {
-                shapeData = computeShapeVectors(chars, charW, charH);
-
-                // need 2 rows -> can only store 4 floats per char
-                // row 0: components [v0,v1,v2,v3], row 1: components [v4,v5,_,_]
-                const numChars = shapeData.length;
-                const charVectorData = new Float32Array(numChars * 8);
-                for (let i = 0; i < numChars; i++) {
-                    const v = shapeData[i].vector;
-                    charVectorData[i * 4 + 0] = v[0];
-                    charVectorData[i * 4 + 1] = v[1];
-                    charVectorData[i * 4 + 2] = v[2];
-                    charVectorData[i * 4 + 3] = v[3];
-                    // row 2
-                    charVectorData[numChars * 4 + i * 4 + 0] = v[4];
-                    charVectorData[numChars * 4 + i * 4 + 1] = v[5];
-                }
-                gl.activeTexture(gl.TEXTURE2);
-                gl.bindTexture(gl.TEXTURE_2D, resources.charVectorsTexture);
-                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, numChars, 2, 0, gl.RGBA, gl.FLOAT, charVectorData);
-
-                // size FBO texture to match grid dimensions (or resize)
-                gl.activeTexture(gl.TEXTURE3);
-                gl.bindTexture(gl.TEXTURE_2D, resources.fboTexture);
-                gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, gridCols, gridRows, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, null);
-                gl.bindFramebuffer(gl.FRAMEBUFFER, resources.fbo);
-                gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, resources.fboTexture, 0);
-                gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-
-                // scale sampling density with font size
-                const circleN = Math.max(1, Math.round(charW / 5));
-                gl.useProgram(pass1Program);
-                gl.uniform2f(resources.p1CellsizeLoc, charW, charH);
-                gl.uniform1i(resources.p1CircleNLoc, circleN);
-                gl.uniform1i(resources.p1NumCharsLoc, numChars);
-                gl.uniform1f(resources.p1ExponentLoc, 2.0);
-                gl.useProgram(program);
-            }
-
-            gl.uniform2f(resources.gridSizeLoc, gridCols, gridRows);
-
-            hiddenCanvas.width = chars.length * charW;
-            hiddenCanvas.height = charH;
-            hiddenCtx.font = `${charH}px monospace`;
-            hiddenCtx.fillStyle = 'black';
-            hiddenCtx.fillRect(0, 0, chars.length * charW, charH);
-            hiddenCtx.fillStyle = 'white';
-            hiddenCtx.textBaseline = 'top';
-            for (let c = 0; c < chars.length; c++) {
-                hiddenCtx.fillText(chars[c], c * charW, 0);
-            }
-            gl.activeTexture(gl.TEXTURE1);
-            gl.bindTexture(gl.TEXTURE_2D, atlasTextureRef.current);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, hiddenCanvas);
-            gl.uniform1f(resources.numLoc, chars.length);
-            gl.uniform2f(resources.sizeLoc, charW, charH);
-
-            rebuildScatterAtlas();
-        };
-
-        // explicit rebuild of scatter atlas texture
-        const rebuildScatterAtlas = () => {
-            const sc = scatterCharsRef.current;
-            hiddenCanvas.width = sc.length * charW;
-            hiddenCanvas.height = charH;
-            hiddenCtx.fillStyle = 'black';
-            hiddenCtx.fillRect(0, 0, hiddenCanvas.width, charH);
-            hiddenCtx.fillStyle = 'white';
-            hiddenCtx.textBaseline = 'top';
-            hiddenCtx.font = `${charH}px monospace`;
-            for (let c = 0; c < sc.length; c++) {
-                hiddenCtx.fillText(sc[c], c * charW, 0);
-            }
-            gl.activeTexture(gl.TEXTURE4);
-            gl.bindTexture(gl.TEXTURE_2D, scatterAtlasTextureRef.current);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, hiddenCanvas);
-            gl.uniform1f(resources.scatterNumCharsLoc, sc.length);
-            scatterEffects.reset(gl);
-        };
-
-        // attach functions to refs -> can call outside of useEffect without rerender
-        setupGridRef.current = setupGrid;
-        rebuildScatterAtlasRef.current = rebuildScatterAtlas;
-
-        // crop media to match snapped canvas AR (avoids slight AR error from container dimensions)
-        const setupCrop = () => {
-            const mediaSize = getMediaSize();
-            if (mediaSize.width === 0 || mediaSize.height === 0) return;
-            const mediaAR = mediaSize.width / mediaSize.height;
-            const displayAR = canvas.width / canvas.height;
-            let scaleX = 1.0;
-            let scaleY = 1.0;
-            let offsetX = 0.0;
-            let offsetY = 0.0;
-            if (displayAR > mediaAR) { // media is taller relative -> crop top/bottom, full width shown
-                scaleY = mediaAR / displayAR;
-                offsetY = (1.0 - scaleY) / 2.0;
-            } else { // media shorter -> crop left/right based on cropFocus
-                scaleX = displayAR / mediaAR;
-                const focus = cropFocusRef.current;
-                // can crop to left, center, right
-                const focusCenter = focus === 'left' ? 0.25 : focus === 'right' ? 0.75 : 0.5;
-                // if scaleX/2 > 0.25, then it clamps from 0 to scaleX
-                offsetX = Math.max(0, Math.min(1 - scaleX, focusCenter - scaleX / 2));
-            }
-            gl.uniform2f(resources.cropOffsetLoc, offsetX, offsetY);
-            gl.uniform2f(resources.cropScaleLoc, scaleX, scaleY);
-            gl.useProgram(pass1Program);
-            gl.uniform2f(resources.p1CropOffsetLoc, offsetX, offsetY);
-            gl.uniform2f(resources.p1CropScaleLoc, scaleX, scaleY);
-            gl.useProgram(program);
-        };
-
-        // size canvas to container display dimensions
-        const setupCanvas = (cw: number, ch: number) => {
-            const w = Math.round(cw);
-            const h = Math.round(ch);
-            if (w !== containerW || h !== containerH) {
-                containerW = w;
-                containerH = h;
-                containerWRef.current = containerW;
-                containerHRef.current = containerH;
-                canvas.width = containerW;
-                canvas.height = containerH;
-                setupGrid(numColsRef.current);
-            }
-            setupCrop();
-            redraw();
-        };
-        setupCanvasRef.current = setupCanvas;
-
-        const applyDeviceSize = (s: DevicePixelSize) => {
-            rawSizeRef.current = s;
-            const scale = Math.min(1, maxDprRef.current / (window.devicePixelRatio || 1));
-            const cw = Math.max(1, Math.round(s.width * scale));
-            const ch = Math.max(1, Math.round(s.height * scale));
-            pixelScaleRef.current = s.cssWidth > 0 ? cw / s.cssWidth : 1;
-            setupCanvas(cw, ch);
-        };
-        applyDeviceSizeRef.current = applyDeviceSize;
-
-        const onMouseMove = (e: MouseEvent) => {
-            if (!mouseEnabledRef.current) return;
-            const rect = canvas.getBoundingClientRect();
-            const x = (e.clientX - rect.left) * (canvas.width / rect.width);
-            const y = (e.clientY - rect.top) * (canvas.height / rect.height);
-            const t = performance.now();
-            trailEffects.handleMouseMove(x, y, t);
-            scatterEffects.handleMouseMove(x, y, t);
-        };
-        canvas.addEventListener("mousemove", onMouseMove);
-
-        const onMouseLeave = () => scatterEffects.handleMouseLeave();
-        canvas.addEventListener("mouseleave", onMouseLeave);
-
-        const onClick = (e: MouseEvent) => {
-            clickEffects.handleClick(e, canvas);
-            spreadEffects.handleClick(e, canvas);
-        };
-        canvas.addEventListener("click", onClick);
-
-        const drawFrame = () => {
-            // update dynamic uniforms per frame
-            gl.uniform1i(resources.videoModeLoc, videoModeRef.current ? 1 : 0);
-            gl.uniform1f(resources.brightnessLoc, brightnessRef.current);
-            gl.uniform1f(resources.saturationLoc, saturationRef.current);
-            gl.uniform1f(resources.bgOpacityLoc, bgOpacityRef.current);
-            gl.uniform1i(resources.mouseEffectFlagLoc, brightenEnabledRef.current ? 1 : 0);
-            gl.uniform1i(resources.scatterEffectFlagLoc, scatterEnabledRef.current ? 1 : 0);
-            gl.uniform1i(resources.clickEffectFlagLoc, clickEnabledRef.current ? 1 : 0);
-            gl.uniform1i(resources.spreadEffectFlagLoc, spreadEnabledRef.current ? 1 : 0);
-            gl.uniform1f(resources.mouseBrightnessLoc, mouseBrightnessRef.current);
-            gl.uniform1f(resources.mouseRadiusLoc, Math.min(canvas.width, canvas.height) * mouseRadiusRef.current);
-
-            if (revealEnabled) {
-                const progress = startTime < 0 ? 0.0 : Math.min(1.0, (performance.now() - startTime) / (revealDuration * 1000));
-                gl.uniform1f(resources.revealProgressLoc, progress);
-            }
-
-            if (loadedRef.current && video && video.currentTime != lastTime && video.readyState >= 2) {
-                gl.activeTexture(gl.TEXTURE0);
-                gl.bindTexture(gl.TEXTURE_2D, resources.texture);
-                gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, video);
-                lastTime = video.currentTime;
-            }
-
-            trailEffects.tick(gl, resources.mousePositionsLoc, resources.mouseLifeFracsLoc);
-            scatterEffects.tick(gl, canvas);
-            clickEffects.tick(gl, canvas, resources.ripplePositionsLoc, resources.rippleRadiiLoc, resources.rippleBrightnessesLoc);
-            spreadEffects.tick(gl);
-
-            if (charMode === 'shape') {
-                // 2 pass -> switch between the two fragment shaders each frame
-                gl.bindFramebuffer(gl.FRAMEBUFFER, resources.fbo);
-                gl.viewport(0, 0, gridCols, gridRows);
-                gl.useProgram(pass1Program);
-                gl.drawArrays(gl.TRIANGLES, 0, 6);
-                gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-                gl.viewport(0, 0, canvas.width, canvas.height);
-                gl.useProgram(program);
-            }
-            gl.drawArrays(gl.TRIANGLES, 0, 6);
-        };
-
-        const loop = () => {
-            drawFrame();
-            animFrameId = requestAnimationFrame(loop);
-        };
-
-        // paused instances keep showing the latest state instead of a blank canvas
-        const redraw = () => {
-            if (loadedRef.current) drawFrame();
-        };
-        redrawRef.current = redraw;
-
-        const start = () => {
-            if (running) return;
-            running = true;
-            if (startTime < 0) startTime = performance.now();
-            animFrameId = requestAnimationFrame(loop);
-            drawFrame();
-        };
-
-        const stop = () => {
-            running = false;
-            cancelAnimationFrame(animFrameId);
-        };
-
-        pauseRef.current = () => {
-            stop();
-            if (!external) video?.pause();
-        };
-        resumeRef.current = () => {
-            if (!loadedRef.current) return;
-            video?.play();
-            start();
-        };
-
-        // media change -> upload the new texture and restart the loop without full GL reinit
-        const attach = (m: HTMLVideoElement | HTMLImageElement) => {
-            media = m;
-            video = m instanceof HTMLVideoElement ? m : null;
-            lastTime = -1;
-            trailEffects.reset();
-            clickEffects.reset();
-
-            const containerEl = containerRef.current!;
-            const s = rawSizeRef.current;
-            if (s && s.width > 0 && s.height > 0) {
-                applyDeviceSize(s);
-            } else {
-                const dpr = window.devicePixelRatio || 1;
-                const mediaSize = getMediaSize();
-                const cssW = containerEl.clientWidth || mediaSize.width;
-                const cssH = containerEl.clientHeight || mediaSize.height;
-                applyDeviceSize({ width: Math.round(cssW * dpr), height: Math.round(cssH * dpr), cssWidth: cssW, cssHeight: cssH });
-            }
-
-            gl.activeTexture(gl.TEXTURE0);
-            gl.bindTexture(gl.TEXTURE_2D, resources.texture);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, m);
-
-            startTime = -1;
-            loadedRef.current = true;
-            stop();
-            if (pausedRef.current) {
-                if (!external) video?.pause();
-                drawFrame();
-            } else {
-                video?.play();
-                start();
-            }
-        };
-        const detach = () => {
-            stop();
-            loadedRef.current = false;
-            media = null;
-            video = null;
-        };
-        attachRef.current = attach;
-        detachRef.current = detach;
-
-        // resize canvas when container is resized
-        const unobserve = containerRef.current
-            ? observeDevicePixelSize(containerRef.current, s => {
-                rawSizeRef.current = s;
-                if (loadedRef.current && s.width > 0 && s.height > 0) {
-                    applyDeviceSize(s);
-                }
-            })
-            : () => {};
-
-        if (activeMediaRef.current) attach(activeMediaRef.current);
-
+        if (!canvasRef.current || !containerRef.current) return;
+        const renderer = createRenderer(canvasRef.current, containerRef.current, optionsRef.current);
+        rendererRef.current = renderer;
         return () => {
-            unobserve();
-            setupGridRef.current = null;
-            rebuildScatterAtlasRef.current = null;
-            setupCanvasRef.current = null;
-            applyDeviceSizeRef.current = null;
-            pauseRef.current = null;
-            resumeRef.current = null;
-            attachRef.current = null;
-            detachRef.current = null;
-            redrawRef.current = null;
-            loadedRef.current = false;
-            stop();
-            canvas.removeEventListener("mousemove", onMouseMove);
-            canvas.removeEventListener("mouseleave", onMouseLeave);
-            canvas.removeEventListener("click", onClick);
-
-            gl.deleteTexture(resources.texture);
-            gl.deleteTexture(resources.charVectorsTexture);
-            gl.deleteFramebuffer(resources.fbo);
-            gl.deleteTexture(resources.fboTexture);
-            gl.deleteBuffer(resources.buffer);
-            gl.deleteShader(resources.vertShader);
-            gl.deleteShader(resources.fragShader);
-            gl.deleteShader(resources.pass1FragShader);
-            gl.deleteProgram(program);
-            gl.deleteProgram(pass1Program);
-            gl.deleteTexture(atlasTextureRef.current);
-            gl.deleteTexture(scatterAtlasTextureRef.current);
-            gl.deleteTexture(resources.scatterStateTexture);
-            gl.deleteTexture(resources.spreadStateTexture);
+            rendererRef.current = null;
+            renderer?.destroy();
         };
-    }, [external, charMode, chars, revealEffectFlag, revealDuration, revealEnabled]);
+    }, []);
 
     useEffect(() => {
         const media = external ? mediaProp : isImage ? imageRef.current : videoRef.current;
@@ -601,8 +64,7 @@ function VideoAscii({
         let currentVidIndex = 0;
 
         const onLoaded = () => {
-            activeMediaRef.current = media;
-            attachRef.current?.(media);
+            rendererRef.current?.attach(media, !external);
         };
 
         const onEnded = () => {
@@ -642,8 +104,7 @@ function VideoAscii({
             } else {
                 image?.removeEventListener("load", onLoaded);
             }
-            activeMediaRef.current = null;
-            detachRef.current?.();
+            rendererRef.current?.detach();
         };
     }, [src, mediaProp, external, isImage]);
 

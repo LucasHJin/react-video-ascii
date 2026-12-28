@@ -1,67 +1,45 @@
-const MAX_RIPPLES = 10;
+import type { ParsedProps } from './ascii-props';
+import { MAX_RIPPLES } from './params';
 
-interface ClickEffectRefs {
-    clickEnabledRef: { current: boolean };
-    clickSpeedRef: { current: number };
-    clickBrightnessRef: { current: number };
-    pixelScaleRef: { current: number };
-}
-
-export function createClickEffect({
-    clickEnabledRef,
-    clickSpeedRef,
-    clickBrightnessRef,
-    pixelScaleRef,
-}: ClickEffectRefs) {
+export function createClickEffect(getOptions: () => ParsedProps, getPixelScale: () => number) {
     const ripples: { x: number, y: number, t: number }[] = [];
 
     return {
-        handleClick(e: MouseEvent, canvas: HTMLCanvasElement) {
-            if (!clickEnabledRef.current) {
+        handleClick(x: number, y: number) {
+            if (!getOptions().clickEnabled) {
                 return;
             }
-            const rect = canvas.getBoundingClientRect();
-            const x = (e.clientX - rect.left) * (canvas.width / rect.width);
-            const y = (e.clientY - rect.top) * (canvas.height / rect.height);
             ripples.push({ x, y, t: performance.now() });
             if (ripples.length > MAX_RIPPLES) {
                 ripples.shift();
             }
         },
 
+        isActive() {
+            return getOptions().clickEnabled && ripples.length > 0;
+        },
+
         reset() {
             ripples.length = 0;
         },
 
-        tick(
-            gl: WebGL2RenderingContext,
-            canvas: HTMLCanvasElement,
-            ripplePositionsLoc: WebGLUniformLocation | null,
-            rippleRadiiLoc: WebGLUniformLocation | null,
-            rippleBrightnessesLoc: WebGLUniformLocation | null,
-        ) {
-            if (!clickEnabledRef.current) return;
+        // writes [x, y, radius, brightness] per ripple
+        write(out: Float32Array, maxDist: number) {
+            out.fill(0);
+            const { clickEnabled, clickSpeed, clickBrightness } = getOptions();
+            if (!clickEnabled) return;
             const now = performance.now();
-            const maxDist = Math.hypot(canvas.width, canvas.height);
-            const speedPx = clickSpeedRef.current * pixelScaleRef.current;
-            const ripplePositions = new Float32Array(MAX_RIPPLES * 2);
-            const rippleRadii = new Float32Array(MAX_RIPPLES);
-            const rippleBrightnesses = new Float32Array(MAX_RIPPLES);
+            const speedPx = clickSpeed * getPixelScale();
             while (ripples.length > 0 && (now - ripples[0].t) * speedPx >= maxDist) {
                 ripples.shift();
             }
-            for (let i = 0; i < ripples.length; i++) {
-                const radius = (now - ripples[i].t) * speedPx;
-                const t = radius / maxDist;
-                const brightness = 1.0 + (clickBrightnessRef.current - 1.0) * (1 - t ** 2);
-                ripplePositions[i * 2] = ripples[i].x;
-                ripplePositions[i * 2 + 1] = ripples[i].y;
-                rippleRadii[i] = radius;
-                rippleBrightnesses[i] = brightness;
-            }
-            gl.uniform2fv(ripplePositionsLoc, ripplePositions);
-            gl.uniform1fv(rippleRadiiLoc, rippleRadii);
-            gl.uniform1fv(rippleBrightnessesLoc, rippleBrightnesses);
+            ripples.forEach(({ x, y, t }, i) => {
+                const radius = (now - t) * speedPx;
+                out[i * 4] = x;
+                out[i * 4 + 1] = y;
+                out[i * 4 + 2] = radius;
+                out[i * 4 + 3] = 1.0 + (clickBrightness - 1.0) * (1 - (radius / maxDist) ** 2);
+            });
         },
     };
 }

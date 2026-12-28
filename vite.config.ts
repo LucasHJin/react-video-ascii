@@ -7,7 +7,7 @@ import { resolve } from 'path'
 export default defineConfig({
   plugins: [
     react(),
-    glsl(),
+    glsl({ minify: true }),
     dts({ outDirs: 'dist', tsconfigPath: './tsconfig.app.json', entryRoot: 'src' }),
   ],
   build: {

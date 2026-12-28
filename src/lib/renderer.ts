@@ -1,0 +1,430 @@
+import { computeShapeVectors } from './ascii-utils';
+import type { ParsedProps } from './ascii-props';
+import { createGLResources } from './create-gl-resources';
+import { createParams } from './params';
+import { createScatterEffect } from './scatter-effect';
+import { createMouseTrail } from './brighten-effect';
+import { createClickEffect } from './click-effect';
+import { createSpreadEffect } from './spread-effect';
+import { observeDevicePixelSize } from './device-pixel-size';
+import type { DevicePixelSize } from './device-pixel-size';
+import { createSurface } from './surface';
+
+export type Media = HTMLVideoElement | HTMLImageElement;
+export type UploadState = (cells: Uint8Array) => void;
+
+export interface RendererOptions extends ParsedProps {
+    chars: string;
+    charMode: 'shape' | 'luminance';
+    videoMode: boolean;
+    cropFocus: 'left' | 'center' | 'right';
+    paused: boolean;
+}
+
+export interface Renderer {
+    update(next: RendererOptions): void;
+    attach(media: Media, owned: boolean): void;
+    detach(): void;
+    destroy(): void;
+}
+
+export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement, initial: RendererOptions): Renderer | null {
+    const surface = createSurface(canvas);
+    if (!surface) return null;
+    const { gl } = surface;
+
+    // an opaque canvas is black until the first draw
+    canvas.style.visibility = 'hidden';
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+
+    const resources = createGLResources(gl);
+    if (!resources) {
+        surface.release();
+        return null;
+    }
+
+    const params = createParams(gl);
+    let options = initial;
+    let media: Media | null = null;
+    let video: HTMLVideoElement | null = null;
+    let owned = false;
+    let loaded = false;
+    let gridCols = 0;
+    let gridRows = 0;
+    let charW = 0;
+    let charH = 0;
+    let gridOffsetX = 0;
+    let gridOffsetY = 0;
+    let canvasW = 0;
+    let canvasH = 0;
+    let pixelScale = 1;
+    let rawSize: DevicePixelSize | null = null;
+    let frameId = 0;
+    let running = false;
+    let onScreen = true;
+    let stale = false;
+    let frameReady = false;
+    let frameCallbackId = 0;
+    let lastTime = -1;
+    let startTime = -1;
+
+    const getOptions = () => options;
+    const scatterEffects = createScatterEffect(getOptions);
+    const trailEffects = createMouseTrail(getOptions);
+    const clickEffects = createClickEffect(getOptions, () => pixelScale);
+    const spreadEffects = createSpreadEffect(getOptions);
+
+    const hiddenCanvas = document.createElement('canvas');
+    const hiddenCtx = hiddenCanvas.getContext('2d')!;
+
+    const getMediaSize = () =>
+        media instanceof HTMLVideoElement
+            ? { width: media.videoWidth, height: media.videoHeight }
+            : { width: media?.naturalWidth ?? 0, height: media?.naturalHeight ?? 0 };
+
+    const buildAtlas = () => {
+        const glyphs = options.chars + options.scatterChars;
+        hiddenCanvas.width = glyphs.length * charW;
+        hiddenCanvas.height = charH;
+        hiddenCtx.font = `${charH}px monospace`;
+        hiddenCtx.fillStyle = 'black';
+        hiddenCtx.fillRect(0, 0, hiddenCanvas.width, charH);
+        hiddenCtx.fillStyle = 'white';
+        hiddenCtx.textBaseline = 'top';
+        for (let c = 0; c < glyphs.length; c++) {
+            hiddenCtx.fillText(glyphs[c], c * charW, 0);
+        }
+        resources.select('atlas');
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, hiddenCanvas);
+        params.setInt('numChars', options.chars.length);
+    };
+
+    const uploadState = (name: 'scatterState' | 'spreadState'): UploadState => cells => {
+        resources.select(name);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, gridCols, gridRows, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, cells);
+    };
+
+    const buildShapeVectors = () => {
+        const shapeData = computeShapeVectors(options.chars, charW, charH);
+        // row 0: components [v0,v1,v2,v3], row 1: components [v4,v5,_,_]
+        const numChars = shapeData.length;
+        const charVectorData = new Float32Array(numChars * 8);
+        shapeData.forEach(({ vector }, i) => {
+            charVectorData.set(vector.slice(0, 4), i * 4);
+            charVectorData.set(vector.slice(4), (numChars + i) * 4);
+        });
+        resources.select('charVectors');
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, numChars, 2, 0, gl.RGBA, gl.FLOAT, charVectorData);
+    };
+
+    const buildGlyphs = () => {
+        if (options.charMode === 'shape') buildShapeVectors();
+        buildAtlas();
+    };
+
+    const setupCells = () => {
+        const nextCharW = Math.max(1, Math.floor(canvasW / options.numCols));
+        if (nextCharW === charW) return;
+        charW = nextCharW;
+        // measure at double width, then scale the font so one glyph is exactly charW wide
+        const probe = charW * 2;
+        hiddenCtx.font = `${probe}px monospace`;
+        charH = Math.max(1, Math.round(probe * charW / hiddenCtx.measureText('M').width));
+        params.setInt('cellSize', charW, charH);
+        buildGlyphs();
+    };
+
+    const setupGrid = () => {
+        setupCells();
+
+        const cols = Math.ceil(canvasW / charW);
+        const rows = Math.ceil(canvasH / charH);
+        if (cols !== gridCols || rows !== gridRows) {
+            gridCols = cols;
+            gridRows = rows;
+            params.setInt('gridSize', cols, rows);
+            resources.resizeCells(cols, rows);
+        }
+        gridOffsetX = Math.floor((canvasW - cols * charW) / 2);
+        gridOffsetY = Math.floor((canvasH - rows * charH) / 2);
+        params.setInt('gridOffset', gridOffsetX, gridOffsetY);
+        params.setInt('resolution', canvasW, canvasH);
+
+        scatterEffects.setup(cols, rows, charW, charH, gridOffsetX, gridOffsetY, uploadState('scatterState'));
+        spreadEffects.setup(cols, rows, charW, charH, gridOffsetX, gridOffsetY, uploadState('spreadState'));
+    };
+
+    const setupCrop = () => {
+        const mediaSize = getMediaSize();
+        if (mediaSize.width === 0 || mediaSize.height === 0) return;
+        const mediaAR = mediaSize.width / mediaSize.height;
+        const displayAR = canvasW / canvasH;
+        let scaleX = 1.0;
+        let scaleY = 1.0;
+        let offsetX = 0.0;
+        let offsetY = 0.0;
+        if (displayAR > mediaAR) { // media is taller -> crop top/bottom
+            scaleY = mediaAR / displayAR;
+            offsetY = (1.0 - scaleY) / 2.0;
+        } else { // media is wider -> crop left/right based on cropFocus
+            scaleX = displayAR / mediaAR;
+            const focusCenter = options.cropFocus === 'left' ? 0.25 : options.cropFocus === 'right' ? 0.75 : 0.5;
+            offsetX = Math.max(0, Math.min(1 - scaleX, focusCenter - scaleX / 2));
+        }
+        params.setFloat('cropOffset', offsetX, offsetY);
+        params.setFloat('cropScale', scaleX, scaleY);
+
+        // sampling finer than the media's own pixels adds nothing
+        const mediaPixelsPerPixel = mediaSize.width * scaleX / canvasW;
+        params.setInt('circleN', Math.max(1, Math.round(charW / 5 * Math.min(1, mediaPixelsPerPixel))));
+    };
+
+    const applyDeviceSize = (size: DevicePixelSize) => {
+        rawSize = size;
+        const scale = Math.min(1, options.maxDpr / (window.devicePixelRatio || 1));
+        const w = Math.max(1, Math.round(size.width * scale));
+        const h = Math.max(1, Math.round(size.height * scale));
+        pixelScale = size.cssWidth > 0 ? w / size.cssWidth : 1;
+        if (w !== canvasW || h !== canvasH) {
+            canvasW = canvas.width = w;
+            canvasH = canvas.height = h;
+            setupGrid();
+        }
+        setupCrop();
+        redraw();
+    };
+
+    const toCanvasCoords = (e: MouseEvent) => {
+        const rect = canvas.getBoundingClientRect();
+        return {
+            x: (e.clientX - rect.left) * (canvasW / rect.width),
+            y: (e.clientY - rect.top) * (canvasH / rect.height),
+        };
+    };
+
+    const onMouseMove = (e: MouseEvent) => {
+        if (!options.mouseEnabled) return;
+        const { x, y } = toCanvasCoords(e);
+        const t = performance.now();
+        trailEffects.handleMouseMove(x, y, t);
+        scatterEffects.handleMouseMove(x, y, t);
+        wake();
+    };
+    const onMouseLeave = () => scatterEffects.handleMouseLeave();
+    const onClick = (e: MouseEvent) => {
+        const { x, y } = toCanvasCoords(e);
+        clickEffects.handleClick(x, y);
+        spreadEffects.handleClick(x, y);
+        wake();
+    };
+
+    const canWatchFrames = 'requestVideoFrameCallback' in HTMLVideoElement.prototype;
+
+    const onNewFrame = () => {
+        frameReady = true;
+        if (running) schedule();
+    };
+
+    const watchFrames = () => {
+        if (!video || !canWatchFrames) return;
+        frameCallbackId = video.requestVideoFrameCallback(() => {
+            onNewFrame();
+            watchFrames();
+        });
+    };
+
+    const hasNewFrame = () => {
+        if (!video || video.readyState < 2) return false;
+        return canWatchFrames ? frameReady : video.currentTime !== lastTime;
+    };
+
+    const uploadMedia = (source: Media) => {
+        resources.select('media');
+        // chrome only takes its fast video path for texImage2D
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+        frameReady = false;
+        if (video) lastTime = video.currentTime;
+    };
+
+    const drawFrame = () => {
+        params.setInt('videoMode', options.videoMode);
+        params.setFloat('brightness', options.brightness);
+        params.setFloat('saturation', options.saturation);
+        params.setFloat('bgOpacity', options.bgOpacity);
+        params.setInt('scatterEffect', options.scatterEnabled);
+        params.setInt('spreadEffect', options.spreadEnabled);
+        params.setFloat('mouseBrightness', options.mouseBrightness);
+
+        params.setInt('shapeMatching', options.charMode === 'shape');
+        params.setInt('revealType', options.revealEffectFlag);
+        params.setFloat('revealProgress', startTime < 0 ? 0 : (performance.now() - startTime) / (options.revealDuration * 1000));
+
+        if (video && hasNewFrame()) uploadMedia(video);
+
+        const mouseRadius = Math.min(canvasW, canvasH) * options.mouseRadius;
+        scatterEffects.tick(mouseRadius);
+        spreadEffects.tick();
+        trailEffects.write(params.trail, mouseRadius);
+        clickEffects.write(params.ripples, Math.hypot(canvasW, canvasH));
+        params.upload();
+
+        surface.begin(canvasW, canvasH);
+        if (surface.shared) resources.bindAll();
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, resources.cellTarget);
+        gl.viewport(0, 0, gridCols, gridRows);
+        gl.useProgram(resources.programs.cell);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, canvasW, canvasH);
+        gl.useProgram(resources.programs.glyph);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        surface.present(canvasW, canvasH);
+    };
+
+    const releaseMedia = () => {
+        if (frameCallbackId) video?.cancelVideoFrameCallback(frameCallbackId);
+        video?.removeEventListener('pause', onNewFrame);
+        video?.removeEventListener('seeked', onNewFrame);
+        frameCallbackId = 0;
+        cancelAnimationFrame(frameId);
+        frameId = 0;
+        running = false;
+        loaded = false;
+        media = null;
+        video = null;
+    };
+
+    const isRevealing = () => options.revealEnabled && performance.now() - startTime < options.revealDuration * 1000;
+
+    const isAnimating = () => running && (
+        isRevealing() || trailEffects.isActive() || scatterEffects.isActive() ||
+        clickEffects.isActive() || spreadEffects.isActive() || (video !== null && !canWatchFrames)
+    );
+
+    const schedule = () => {
+        if (!onScreen) stale = true;
+        else if (!frameId) frameId = requestAnimationFrame(tick);
+    };
+
+    const tick = () => {
+        cancelAnimationFrame(frameId);
+        frameId = 0;
+        // checked before drawing, so one more frame clears an effect that has just ended
+        const animating = isAnimating();
+        drawFrame();
+        if (animating) schedule();
+    };
+
+    const wake = () => {
+        if (isAnimating()) schedule();
+    };
+
+    const redraw = () => {
+        if (loaded) drawFrame();
+    };
+
+    const start = () => {
+        if (running) return;
+        running = true;
+        if (startTime < 0) startTime = performance.now();
+        tick();
+    };
+
+    const applyPaused = () => {
+        if (options.paused) {
+            running = false;
+            if (owned) video?.pause();
+        } else if (loaded) {
+            video?.play();
+            start();
+        }
+    };
+
+    canvas.addEventListener('mousemove', onMouseMove);
+    canvas.addEventListener('mouseleave', onMouseLeave);
+    canvas.addEventListener('click', onClick);
+
+    const unobserve = observeDevicePixelSize(container, size => {
+        rawSize = size;
+        if (loaded && size.width > 0 && size.height > 0) applyDeviceSize(size);
+    });
+
+    // the margin leaves time to draw before the canvas scrolls into view
+    const visibility = new IntersectionObserver(entries => {
+        onScreen = entries[entries.length - 1].isIntersecting;
+        if (onScreen && stale && loaded) schedule();
+        if (onScreen) stale = false;
+    }, { rootMargin: '25%' });
+    visibility.observe(container);
+
+    return {
+        update(next) {
+            const prev = options;
+            if ((Object.keys(next) as (keyof RendererOptions)[]).every(key => prev[key] === next[key])) return;
+            options = next;
+            // also while media is loading, since attaching at the same size reuses the grid
+            if (gridCols > 0) {
+                if (next.numCols !== prev.numCols) setupGrid();
+                if (next.chars !== prev.chars || next.charMode !== prev.charMode || next.scatterChars !== prev.scatterChars) buildGlyphs();
+                if (next.scatterChars !== prev.scatterChars) scatterEffects.reset();
+            }
+            if (loaded) {
+                if (next.revealEffectFlag !== prev.revealEffectFlag || next.revealDuration !== prev.revealDuration) {
+                    startTime = running ? performance.now() : -1;
+                }
+                if (next.numCols !== prev.numCols || next.cropFocus !== prev.cropFocus) setupCrop();
+                if (next.maxDpr !== prev.maxDpr && rawSize) applyDeviceSize(rawSize);
+                schedule();
+            }
+            if (next.paused !== prev.paused) applyPaused();
+        },
+
+        attach(nextMedia, isOwned) {
+            releaseMedia();
+            media = nextMedia;
+            owned = isOwned;
+            video = nextMedia instanceof HTMLVideoElement ? nextMedia : null;
+            startTime = -1;
+            trailEffects.reset();
+            clickEffects.reset();
+
+            if (rawSize && rawSize.width > 0 && rawSize.height > 0) {
+                applyDeviceSize(rawSize);
+            } else {
+                const dpr = window.devicePixelRatio || 1;
+                const mediaSize = getMediaSize();
+                const cssWidth = container.clientWidth || mediaSize.width;
+                const cssHeight = container.clientHeight || mediaSize.height;
+                applyDeviceSize({ width: Math.round(cssWidth * dpr), height: Math.round(cssHeight * dpr), cssWidth, cssHeight });
+            }
+
+            uploadMedia(nextMedia);
+            watchFrames();
+            // the frame a video stops on can arrive without a frame callback
+            video?.addEventListener('pause', onNewFrame);
+            video?.addEventListener('seeked', onNewFrame);
+
+            loaded = true;
+            if (options.paused) drawFrame();
+            applyPaused();
+            canvas.style.visibility = '';
+        },
+
+        detach: releaseMedia,
+
+        destroy() {
+            releaseMedia();
+            unobserve();
+            visibility.disconnect();
+            canvas.removeEventListener('mousemove', onMouseMove);
+            canvas.removeEventListener('mouseleave', onMouseLeave);
+            canvas.removeEventListener('click', onClick);
+
+            params.destroy();
+            resources.destroy();
+            surface.release();
+        },
+    };
+}
