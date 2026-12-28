@@ -18,6 +18,7 @@ function VideoAscii({
         mouseEffect = true,
         clickEffect = true,
         charMode = 'shape',
+        shapeContrast = 2,
         className,
         cropFocus = 'center',
         maxDpr,
@@ -33,7 +34,7 @@ function VideoAscii({
     const isImage = src !== undefined && resolveMediaType(src, mediaType) === 'image';
 
     const options: RendererOptions = {
-        ...parseProps(numColsRaw, brightnessRaw, saturationRaw, bgOpacityRaw, mouseEffect, clickEffect, revealEffect, maxDpr),
+        ...parseProps(numColsRaw, brightnessRaw, saturationRaw, bgOpacityRaw, mouseEffect, clickEffect, revealEffect, maxDpr, shapeContrast),
         chars, charMode, videoMode, cropFocus, paused,
     };
     const optionsRef = useRef(options);

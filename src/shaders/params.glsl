@@ -21,6 +21,7 @@ layout(std140) uniform Params {
     bool u_scatterEffect;
     bool u_spreadEffect;
     float u_mouseBrightness;
+    float u_shapeContrast;
     vec4 u_trail[MAX_TRAIL]; // xy, radius
     vec4 u_ripples[MAX_RIPPLES]; // xy, radius, brightness
 };

@@ -44,8 +44,8 @@ uint matchShape(vec3 regions[6]) {
     vec4 peaks = max(shapeA, shapeB.xyxy);
     float peak = max(max(peaks.x, peaks.y), max(peaks.z, peaks.w));
     if (peak > 0.0) {
-        shapeA *= shapeA / peak;
-        shapeB *= shapeB / peak;
+        shapeA = peak * pow(shapeA / peak, vec4(u_shapeContrast));
+        shapeB = peak * pow(shapeB / peak, vec2(u_shapeContrast));
     }
 
     uint bestChar = 0u;

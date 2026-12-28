@@ -257,6 +257,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         params.setInt('scatterEffect', options.scatterEnabled);
         params.setInt('spreadEffect', options.spreadEnabled);
         params.setFloat('mouseBrightness', options.mouseBrightness);
+        params.setFloat('shapeContrast', options.shapeContrast);
 
         params.setInt('shapeMatching', options.charMode === 'shape');
         params.setInt('revealType', options.revealEffectFlag);

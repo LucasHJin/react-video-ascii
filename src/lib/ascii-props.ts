@@ -48,6 +48,7 @@ interface BaseProps {
     mouseEffect?: boolean | MouseEffectOptions;
     clickEffect?: boolean | ClickEffectOptions;
     charMode?: 'shape' | 'luminance';
+    shapeContrast?: number;
     className?: string;
     cropFocus?: 'left' | 'center' | 'right';
     maxDpr?: number;
@@ -94,6 +95,7 @@ export interface ParsedProps {
     revealDuration: number;
     revealEffectFlag: number;
     maxDpr: number;
+    shapeContrast: number;
 }
 
 export function parseProps(
@@ -104,7 +106,8 @@ export function parseProps(
     mouseEffect: boolean | MouseEffectOptions,
     clickEffect: boolean | ClickEffectOptions,
     revealEffect: boolean | RevealEffectOptions,
-    maxDprRaw?: number,
+    maxDprRaw: number | undefined,
+    shapeContrastRaw: number,
 ): ParsedProps {
     // destructure effects
     const mouseEnabled = !!mouseEffect;
@@ -149,6 +152,7 @@ export function parseProps(
     clickSpeed = Math.max(0.5, Math.min(4.0, clickSpeed));
     spreadExpandDuration = Math.max(0.5, Math.min(5.0, spreadExpandDuration));
     spreadSpeed = Math.max(0.5, Math.min(10.0, spreadSpeed));
+    const shapeContrast = Math.max(1, Math.min(4, shapeContrastRaw));
     const maxDpr = maxDprRaw === undefined ? Infinity : Math.max(1, Math.min(4, maxDprRaw));
 
     let revealEffectFlag;
@@ -169,6 +173,6 @@ export function parseProps(
         clickEnabled, clickBrightness, clickSpeed,
         spreadEnabled, spreadExpandDuration, spreadSpeed,
         revealEnabled, revealType, revealDuration, revealEffectFlag,
-        maxDpr,
+        maxDpr, shapeContrast,
     };
 }

@@ -21,6 +21,7 @@ const OFFSETS = {
     scatterEffect: 22,
     spreadEffect: 23,
     mouseBrightness: 24,
+    shapeContrast: 25,
     trail: 28,
     ripples: 28 + MAX_TRAIL * 4,
 };

@@ -89,6 +89,7 @@ const [video, setVideo] = useState<HTMLVideoElement | null>(null);
 | `bgOpacityRaw` | `number` | `0.3` | `0.0–1.0` | Background opacity. |
 | `chars` | `string` | *(standard)* | — | Character set, ordered dark to bright. |
 | `charMode` | `'shape' \| 'luminance'` | `'shape'` | — | `shape` matches glyph silhouettes; `luminance` uses brightness. |
+| `shapeContrast` | `number` | `2` | `1–4` | How strongly `shape` mode favors bright parts of a cell. Higher values give crisper, sparser characters. |
 | `mouseEffect` | `boolean \| MouseEffectOptions` | `true` | — | Mouse hover effects. `true` uses defaults. |
 | `clickEffect` | `boolean \| ClickEffectOptions` | `true` | — | Click effects. `true` uses defaults. |
 | `revealEffect` | `boolean \| RevealEffectOptions` | `false` | — | Reveal animation on load. `true` uses defaults. |
