@@ -25,14 +25,17 @@ export function playAnimatedImage(url: string, onFrame: (frame: VideoFrame) => v
         const { image } = await decoder.decode({ frameIndex: index });
         decoding = false;
         if (!abort.signal.aborted) onFrame(image);
-        const duration = (image.duration ?? 0) / 1000;
+        // browsers slow down frames of 10ms or less the same way
+        const ms = (image.duration ?? 0) / 1000;
+        const delay = ms <= 10 ? 100 : ms;
         image.close();
 
         const { frameCount } = decoder.tracks.selectedTrack!;
         index = (index + 1) % frameCount;
         if (index === 0 && loopsLeft-- <= 0) return;
-        // browsers slow down frames of 10ms or less the same way
-        nextAt = Math.max(nextAt, performance.now() - duration) + (duration <= 10 ? 100 : duration);
+        // keep the rhythm if this frame was slightly late, start a new one after a pause
+        const now = performance.now();
+        nextAt = (now - nextAt > delay ? now : nextAt) + delay;
         schedule();
     };
 
