@@ -15,7 +15,6 @@ layout(std140) uniform Params {
     float u_revealProgress;
     int u_revealType;
     int u_numChars;
-    int u_numScatterChars;
     int u_circleN;
     bool u_shapeMatching;
     bool u_videoMode;

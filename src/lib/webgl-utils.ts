@@ -1,29 +1,21 @@
-function createShader(gl: WebGLRenderingContext, type: number, src: string): WebGLShader | null {
-    const shader = gl.createShader(type);
-    if (!shader) {
-        throw new Error("Failed to create shader");
-    }
+function createShader(gl: WebGL2RenderingContext, type: number, src: string): WebGLShader {
+    const shader = gl.createShader(type)!;
     gl.shaderSource(shader, src);
     gl.compileShader(shader);
-    const success = gl.getShaderParameter(shader, gl.COMPILE_STATUS);
-    if (success) return shader;
-
-    console.log(gl.getShaderInfoLog(shader));
-    gl.deleteShader(shader);
-    return null;
+    return shader;
 }
 
-function createProgram(gl: WebGLRenderingContext, vert: WebGLShader, frag: WebGLShader): WebGLProgram | null {
-    const program = gl.createProgram()!;
-    gl.attachShader(program, vert);
-    gl.attachShader(program, frag);
+export function createProgram(gl: WebGL2RenderingContext, vertSrc: string, fragSrc: string): WebGLProgram | null {
+    const program = gl.createProgram();
+    if (!program) return null;
+    const shaders = [createShader(gl, gl.VERTEX_SHADER, vertSrc), createShader(gl, gl.FRAGMENT_SHADER, fragSrc)];
+    for (const shader of shaders) gl.attachShader(program, shader);
     gl.linkProgram(program);
-    const success = gl.getProgramParameter(program, gl.LINK_STATUS);
-    if (success) return program;
-    
-    console.log(gl.getProgramInfoLog(program));
+    const linked = gl.getProgramParameter(program, gl.LINK_STATUS);
+    if (!linked) console.error(gl.getProgramInfoLog(program), ...shaders.map(shader => gl.getShaderInfoLog(shader)));
+    for (const shader of shaders) gl.deleteShader(shader);
+    if (linked) return program;
+
     gl.deleteProgram(program);
     return null;
 }
-
-export { createProgram, createShader };

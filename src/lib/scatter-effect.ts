@@ -1,4 +1,5 @@
 import type { ParsedProps } from './ascii-props';
+import type { UploadState } from './renderer';
 
 export function createScatterEffect(getOptions: () => ParsedProps) {
     // scatter effect setup (size in setupGrid)
@@ -21,17 +22,17 @@ export function createScatterEffect(getOptions: () => ParsedProps) {
     let charH = 1;
     let gridOffX = 0;
     let gridOffY = 0;
-    let _scatterStateTexture: WebGLTexture | null = null;
+    let upload: UploadState = () => {};
 
     return {
-        setup(gl: WebGL2RenderingContext, cols: number, rows: number, cw: number, ch: number, offX: number, offY: number, scatterStateTexture: WebGLTexture) {
+        setup(cols: number, rows: number, cw: number, ch: number, offX: number, offY: number, uploadState: UploadState) {
             gridCols = cols;
             gridRows = rows;
             charW = cw;
             charH = ch;
             gridOffX = offX;
             gridOffY = offY;
-            _scatterStateTexture = scatterStateTexture;
+            upload = uploadState;
 
             const cellCount = cols * rows;
             cellChar = new Uint8Array(cellCount);
@@ -43,9 +44,7 @@ export function createScatterEffect(getOptions: () => ParsedProps) {
             cursorPrev = null;
             smoothVx = 0;
             smoothVy = 0;
-            gl.activeTexture(gl.TEXTURE5);
-            gl.bindTexture(gl.TEXTURE_2D, scatterStateTexture);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, cols, rows, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, cellChar);
+            upload(cellChar);
         },
 
         handleMouseMove(x: number, y: number, t: number) {
@@ -68,24 +67,19 @@ export function createScatterEffect(getOptions: () => ParsedProps) {
                 (activeCells > 0 || (cursor !== null && performance.now() - cursor.t < CURSOR_ACTIVE_MS));
         },
 
-        reset(gl: WebGL2RenderingContext) {
+        reset() {
             // rebuild the state texture (index values) and reset cellChar indices
             cellChar.fill(0);
             activeCells = 0;
-            if (_scatterStateTexture && gridCols > 0) {
-                gl.activeTexture(gl.TEXTURE5);
-                gl.bindTexture(gl.TEXTURE_2D, _scatterStateTexture);
-                gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gridCols, gridRows, gl.RED_INTEGER, gl.UNSIGNED_BYTE, cellChar);
-            }
+            upload(cellChar);
         },
 
-        tick(gl: WebGL2RenderingContext, canvas: HTMLCanvasElement) {
+        tick(maxRadius: number) {
             if (!getOptions().scatterEnabled || gridCols === 0 || gridRows === 0) return;
             const now = performance.now();
             if (now - lastFrameMs > 100) smoothVx = smoothVy = 0; // drawing had stopped
             const dtSec = lastFrameMs < 0 ? 0 : Math.min(0.1, (now - lastFrameMs) / 1000); // time since last frame
             lastFrameMs = now;
-            const radiusPx = Math.min(canvas.width, canvas.height) * getOptions().mouseRadius;
 
             // movement gate -> if no movement then erode cursor circle
             let cursorActive = false;
@@ -116,20 +110,20 @@ export function createScatterEffect(getOptions: () => ParsedProps) {
 
             // activate cells (no erosion for these cells)
             cellTouched.fill(0);
-            if (cursorActive && cursor && radiusPx > 0) {
+            if (cursorActive && cursor && maxRadius > 0) {
                 const cx = cursor.x;
                 const cy = cursor.y;
                 // bound checking area for performance
-                const minCol = Math.max(0, Math.floor((cx - gridOffX - radiusPx) / charW));
-                const maxCol = Math.min(gridCols - 1, Math.floor((cx - gridOffX + radiusPx) / charW));
-                const minRow = Math.max(0, Math.floor((cy - gridOffY - radiusPx) / charH));
-                const maxRow = Math.min(gridRows - 1, Math.floor((cy - gridOffY + radiusPx) / charH));
+                const minCol = Math.max(0, Math.floor((cx - gridOffX - maxRadius) / charW));
+                const maxCol = Math.min(gridCols - 1, Math.floor((cx - gridOffX + maxRadius) / charW));
+                const minRow = Math.max(0, Math.floor((cy - gridOffY - maxRadius) / charH));
+                const maxRow = Math.min(gridRows - 1, Math.floor((cy - gridOffY + maxRadius) / charH));
                 for (let row = minRow; row <= maxRow; row++) {
                     for (let col = minCol; col <= maxCol; col++) {
                         const cellCx = gridOffX + (col + 0.5) * charW;
                         const cellCy = gridOffY + (row + 0.5) * charH;
                         const dd = Math.hypot(cellCx - cx, cellCy - cy);
-                        if (dd > radiusPx) {
+                        if (dd > maxRadius) {
                             continue;
                         }
 
@@ -171,9 +165,7 @@ export function createScatterEffect(getOptions: () => ParsedProps) {
                 }
             }
 
-            gl.activeTexture(gl.TEXTURE5);
-            gl.bindTexture(gl.TEXTURE_2D, _scatterStateTexture!);
-            gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gridCols, gridRows, gl.RED_INTEGER, gl.UNSIGNED_BYTE, cellChar);
+            upload(cellChar);
         },
     };
 }

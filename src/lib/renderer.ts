@@ -10,6 +10,7 @@ import { observeDevicePixelSize } from './device-pixel-size';
 import type { DevicePixelSize } from './device-pixel-size';
 
 export type Media = HTMLVideoElement | HTMLImageElement;
+export type UploadState = (cells: Uint8Array) => void;
 
 export interface RendererOptions extends ParsedProps {
     chars: string;
@@ -37,7 +38,6 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     const resources = createGLResources(gl);
     if (!resources) return null;
 
-    const { program, pass1Program } = resources;
     const { chars, charMode, revealEffectFlag, revealEnabled, revealDuration } = initial;
 
     const params = createParams(gl);
@@ -82,7 +82,8 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
             ? { width: media.videoWidth, height: media.videoHeight }
             : { width: media?.naturalWidth ?? 0, height: media?.naturalHeight ?? 0 };
 
-    const drawAtlas = (glyphs: string) => {
+    const buildAtlas = () => {
+        const glyphs = chars + options.scatterChars;
         hiddenCanvas.width = glyphs.length * charW;
         hiddenCanvas.height = charH;
         hiddenCtx.font = `${charH}px monospace`;
@@ -93,15 +94,15 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         for (let c = 0; c < glyphs.length; c++) {
             hiddenCtx.fillText(glyphs[c], c * charW, 0);
         }
+        resources.select('atlas');
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, hiddenCanvas);
+        params.setInt('numChars', chars.length);
+        scatterEffects.reset();
     };
 
-    const buildScatterAtlas = () => {
-        gl.activeTexture(gl.TEXTURE4);
-        gl.bindTexture(gl.TEXTURE_2D, resources.scatterAtlasTexture);
-        drawAtlas(options.scatterChars);
-        params.setInt('numScatterChars', options.scatterChars.length);
-        scatterEffects.reset(gl);
+    const uploadState = (name: 'scatterState' | 'spreadState'): UploadState => cells => {
+        resources.select(name);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, gridCols, gridRows, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, cells);
     };
 
     const setupGrid = () => {
@@ -116,16 +117,14 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         gridOffsetX = Math.floor((canvasW - gridCols * charW) / 2);
         gridOffsetY = Math.floor((canvasH - gridRows * charH) / 2);
 
-        gl.viewport(0, 0, canvasW, canvasH);
         params.setInt('resolution', canvasW, canvasH);
         params.setInt('cellSize', charW, charH);
         params.setInt('gridSize', gridCols, gridRows);
         params.setInt('gridOffset', gridOffsetX, gridOffsetY);
         params.setInt('circleN', Math.max(1, Math.round(charW / 5)));
-        params.setInt('numChars', chars.length);
 
-        scatterEffects.setup(gl, gridCols, gridRows, charW, charH, gridOffsetX, gridOffsetY, resources.scatterStateTexture);
-        spreadEffects.setup(gl, gridCols, gridRows, charW, charH, gridOffsetX, gridOffsetY, resources.spreadStateTexture);
+        scatterEffects.setup(gridCols, gridRows, charW, charH, gridOffsetX, gridOffsetY, uploadState('scatterState'));
+        spreadEffects.setup(gridCols, gridRows, charW, charH, gridOffsetX, gridOffsetY, uploadState('spreadState'));
 
         if (charMode === 'shape') {
             const shapeData = computeShapeVectors(chars, charW, charH);
@@ -136,23 +135,12 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
                 charVectorData.set(vector.slice(0, 4), i * 4);
                 charVectorData.set(vector.slice(4), (numChars + i) * 4);
             });
-            gl.activeTexture(gl.TEXTURE2);
-            gl.bindTexture(gl.TEXTURE_2D, resources.charVectorsTexture);
+            resources.select('charVectors');
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, numChars, 2, 0, gl.RGBA, gl.FLOAT, charVectorData);
-
-            gl.activeTexture(gl.TEXTURE3);
-            gl.bindTexture(gl.TEXTURE_2D, resources.fboTexture);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, gridCols, gridRows, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, null);
-            gl.bindFramebuffer(gl.FRAMEBUFFER, resources.fbo);
-            gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, resources.fboTexture, 0);
-            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         }
 
-        gl.activeTexture(gl.TEXTURE1);
-        gl.bindTexture(gl.TEXTURE_2D, resources.atlasTexture);
-        drawAtlas(chars);
-
-        buildScatterAtlas();
+        resources.resizeCells(gridCols, gridRows);
+        buildAtlas();
     };
 
     const setupCrop = () => {
@@ -232,8 +220,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     };
 
     const uploadMedia = (source: Media) => {
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D, resources.texture);
+        resources.select('media');
         // chrome only takes its fast video path for texImage2D
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
         frameReady = false;
@@ -256,22 +243,22 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
 
         if (video && hasNewFrame()) uploadMedia(video);
 
-        scatterEffects.tick(gl, canvas);
-        spreadEffects.tick(gl);
-        trailEffects.write(params.trail, Math.min(canvasW, canvasH) * options.mouseRadius);
+        const mouseRadius = Math.min(canvasW, canvasH) * options.mouseRadius;
+        scatterEffects.tick(mouseRadius);
+        spreadEffects.tick();
+        trailEffects.write(params.trail, mouseRadius);
         clickEffects.write(params.ripples, Math.hypot(canvasW, canvasH));
         params.upload();
 
-        if (charMode === 'shape') {
-            gl.bindFramebuffer(gl.FRAMEBUFFER, resources.fbo);
-            gl.viewport(0, 0, gridCols, gridRows);
-            gl.useProgram(pass1Program);
-            gl.drawArrays(gl.TRIANGLES, 0, 6);
-            gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-            gl.viewport(0, 0, canvasW, canvasH);
-            gl.useProgram(program);
-        }
-        gl.drawArrays(gl.TRIANGLES, 0, 6);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, resources.cellTarget);
+        gl.viewport(0, 0, gridCols, gridRows);
+        gl.useProgram(resources.cellProgram);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, canvasW, canvasH);
+        gl.useProgram(resources.glyphProgram);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
 
     const releaseMedia = () => {
@@ -354,7 +341,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
             options = next;
             if (loaded) {
                 if (next.numCols !== prev.numCols) setupGrid();
-                else if (next.scatterChars !== prev.scatterChars) buildScatterAtlas();
+                else if (next.scatterChars !== prev.scatterChars) buildAtlas();
                 if (next.cropFocus !== prev.cropFocus) setupCrop();
                 if (next.maxDpr !== prev.maxDpr && rawSize) applyDeviceSize(rawSize);
                 else schedule();
@@ -400,21 +387,8 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
             canvas.removeEventListener('mouseleave', onMouseLeave);
             canvas.removeEventListener('click', onClick);
 
-            gl.deleteTexture(resources.texture);
-            gl.deleteTexture(resources.atlasTexture);
-            gl.deleteTexture(resources.scatterAtlasTexture);
-            gl.deleteTexture(resources.scatterStateTexture);
-            gl.deleteTexture(resources.spreadStateTexture);
-            gl.deleteTexture(resources.charVectorsTexture);
-            gl.deleteTexture(resources.fboTexture);
-            gl.deleteFramebuffer(resources.fbo);
             params.destroy();
-            gl.deleteBuffer(resources.buffer);
-            gl.deleteShader(resources.vertShader);
-            gl.deleteShader(resources.fragShader);
-            gl.deleteShader(resources.pass1FragShader);
-            gl.deleteProgram(program);
-            gl.deleteProgram(pass1Program);
+            resources.destroy();
         },
     };
 }

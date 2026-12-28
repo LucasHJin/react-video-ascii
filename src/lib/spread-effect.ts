@@ -1,4 +1,5 @@
 import type { ParsedProps } from './ascii-props';
+import type { UploadState } from './renderer';
 
 export function createSpreadEffect(getOptions: () => ParsedProps) {
     let cellChar = new Uint8Array(0);
@@ -10,7 +11,7 @@ export function createSpreadEffect(getOptions: () => ParsedProps) {
     let charH = 1;
     let gridOffX = 0;
     let gridOffY = 0;
-    let _spreadStateTexture: WebGLTexture | null = null;
+    let upload: UploadState = () => {};
     let lastFrameMs = -1;
     let expandUntil = -1;
     let activeCells = 0;
@@ -20,14 +21,14 @@ export function createSpreadEffect(getOptions: () => ParsedProps) {
 
     return {
         // called when grid resizes -> allocate arrays for cellChar and cellPhase (which to show, what state)
-        setup(gl: WebGL2RenderingContext, cols: number, rows: number, cw: number, ch: number, offX: number, offY: number, spreadStateTexture: WebGLTexture) {
+        setup(cols: number, rows: number, cw: number, ch: number, offX: number, offY: number, uploadState: UploadState) {
             gridCols = cols;
             gridRows = rows;
             charW = cw;
             charH = ch;
             gridOffX = offX;
             gridOffY = offY;
-            _spreadStateTexture = spreadStateTexture;
+            upload = uploadState;
 
             const cellCount = cols * rows;
             cellChar = new Uint8Array(cellCount);
@@ -36,9 +37,7 @@ export function createSpreadEffect(getOptions: () => ParsedProps) {
             lastFrameMs = -1;
             activeCells = 0;
 
-            gl.activeTexture(gl.TEXTURE6);
-            gl.bindTexture(gl.TEXTURE_2D, spreadStateTexture);
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, cols, rows, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, cellChar);
+            upload(cellChar);
         },
 
         handleClick(x: number, y: number) {
@@ -62,7 +61,7 @@ export function createSpreadEffect(getOptions: () => ParsedProps) {
             return getOptions().spreadEnabled && activeCells > 0;
         },
 
-        tick(gl: WebGL2RenderingContext) {
+        tick() {
             if (!getOptions().spreadEnabled || gridCols === 0 || gridRows === 0) {
                 return;
             }
@@ -127,9 +126,7 @@ export function createSpreadEffect(getOptions: () => ParsedProps) {
                 }
             }
 
-            gl.activeTexture(gl.TEXTURE6);
-            gl.bindTexture(gl.TEXTURE_2D, _spreadStateTexture!);
-            gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gridCols, gridRows, gl.RED_INTEGER, gl.UNSIGNED_BYTE, cellChar);
+            upload(cellChar);
         },
     };
 }

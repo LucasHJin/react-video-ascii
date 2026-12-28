@@ -1,7 +1,7 @@
 #version 300 es
 
-in vec2 a_position;
-
+// one triangle that covers the whole viewport
 void main() {
-    gl_Position = vec4(a_position, 0.0, 1.0);
+    vec2 corner = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+    gl_Position = vec4(corner * 2.0 - 1.0, 0.0, 1.0);
 }
