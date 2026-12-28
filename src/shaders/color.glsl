@@ -27,3 +27,12 @@ vec3 adjustColor(vec3 color) {
     hsl.y = clamp(hsl.y * u_saturation, 0.0, 1.0);
     return hsl2rgb(hsl);
 }
+
+// averages have to be taken of light, not of gamma-encoded values
+vec3 toLinear(vec3 c) {
+    return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+}
+
+vec3 toGamma(vec3 c) {
+    return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}

@@ -92,11 +92,12 @@ void main() {
     }
 
     vec3 regions[6];
-    vec3 color = vec3(0.0);
+    vec3 light = vec3(0.0);
     for (int i = 0; i < 6; i++) {
         regions[i] = texelFetch(u_regions, ivec2(cell) * ivec2(2, 3) + ivec2(i % 2, i / 2), 0).rgb;
-        color += regions[i] / 6.0;
+        light += toLinear(regions[i]) / 6.0;
     }
+    vec3 color = toGamma(light);
     outColor = vec4(adjustColor(color), 1.0);
 
     // effect glyphs follow the regular ones in the atlas

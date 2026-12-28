@@ -4,6 +4,7 @@ precision highp float;
 precision highp int;
 
 #include params.glsl;
+#include color.glsl;
 
 uniform sampler2D u_media;
 
@@ -19,8 +20,8 @@ void main() {
     vec3 total = vec3(0.0);
     for (int y = 0; y < u_taps.y; y++) {
         for (int x = 0; x < u_taps.x; x++) {
-            total += textureLod(u_media, start + (vec2(x, y) + 0.5) * stepUV, 0.0).rgb;
+            total += toLinear(textureLod(u_media, start + (vec2(x, y) + 0.5) * stepUV, 0.0).rgb);
         }
     }
-    outColor = vec4(total / float(u_taps.x * u_taps.y), 1.0);
+    outColor = vec4(toGamma(total / float(u_taps.x * u_taps.y)), 1.0);
 }
