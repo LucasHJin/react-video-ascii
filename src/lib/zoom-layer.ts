@@ -1,7 +1,7 @@
 import { isIOS, isWebkit } from './webkit';
 
 // long enough to not redraw at every step of a pinch
-const SETTLE_MS = 150;
+const SETTLE_MS = 50;
 
 export interface ZoomView {
     ctx: CanvasRenderingContext2D;
