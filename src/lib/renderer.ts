@@ -29,7 +29,7 @@ export interface Renderer {
 }
 
 export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement, initial: RendererOptions): Renderer | null {
-    const surface = createSurface(canvas);
+    const surface = createSurface(canvas, () => restore());
     if (!surface) return null;
     const { gl } = surface;
 
@@ -37,13 +37,14 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     canvas.style.visibility = 'hidden';
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
 
-    const resources = createGLResources(gl);
-    if (!resources) {
+    const firstResources = createGLResources(gl);
+    if (!firstResources) {
         surface.release();
         return null;
     }
 
-    const params = createParams(gl);
+    let resources = firstResources;
+    let params = createParams(gl);
     let options = initial;
     let media: Media | null = null;
     let video: HTMLVideoElement | null = null;
@@ -253,6 +254,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     };
 
     const drawFrame = () => {
+        if (gl.isContextLost()) return;
         params.setInt('videoMode', options.videoMode);
         params.setFloat('brightness', options.brightness);
         params.setFloat('saturation', options.saturation);
@@ -346,6 +348,26 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
             video?.play();
             start();
         }
+    };
+
+    // a restored context comes back empty
+    const restore = () => {
+        const nextResources = createGLResources(gl);
+        if (!nextResources) return;
+        resources = nextResources;
+        params = createParams(gl);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+        if (options.charMode === 'shape') buildShapeVectors();
+        if (gridCols === 0) return;
+        charW = gridCols = gridRows = 0;
+        setupGrid();
+        setupCrop();
+        scatterEffects.reset();
+        spreadEffects.reset();
+        if (!loaded || !media) return;
+        uploadMedia(media);
+        drawFrame();
+        wake();
     };
 
     if (options.charMode === 'shape') buildShapeVectors();

@@ -18,7 +18,7 @@ const programCache = new WeakMap<WebGL2RenderingContext, Programs>();
 
 function getPrograms(gl: WebGL2RenderingContext): Programs | null {
     const cached = programCache.get(gl);
-    if (cached) return cached;
+    if (cached && gl.isProgram(cached.cell)) return cached; // a lost context drops its programs
 
     const cell = createProgram(gl, vertexSrc, cellSrc);
     const glyph = createProgram(gl, vertexSrc, glyphSrc);

@@ -58,6 +58,14 @@ export function createSpreadEffect(getOptions: () => ParsedProps) {
             expandUntil = performance.now() + getOptions().spreadExpandDuration * 1000; // expand for duration
         },
 
+        reset() {
+            cellChar.fill(0);
+            cellPhase.fill(0);
+            expandUntil = -1;
+            activeCells = 0;
+            upload(cellChar);
+        },
+
         isActive() {
             return getOptions().spreadEnabled && activeCells > 0;
         },
