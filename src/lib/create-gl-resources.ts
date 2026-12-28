@@ -9,17 +9,34 @@ export type TextureName = typeof TEXTURES[number];
 
 export type GLResources = NonNullable<ReturnType<typeof createGLResources>>;
 
-export function createGLResources(gl: WebGL2RenderingContext) {
-    const cellProgram = createProgram(gl, vertexSrc, cellSrc);
-    const glyphProgram = createProgram(gl, vertexSrc, glyphSrc);
-    if (!cellProgram || !glyphProgram) return null;
+interface Programs {
+    cell: WebGLProgram;
+    glyph: WebGLProgram;
+}
 
-    for (const program of [cellProgram, glyphProgram]) {
+const programCache = new WeakMap<WebGL2RenderingContext, Programs>();
+
+function getPrograms(gl: WebGL2RenderingContext): Programs | null {
+    const cached = programCache.get(gl);
+    if (cached) return cached;
+
+    const cell = createProgram(gl, vertexSrc, cellSrc);
+    const glyph = createProgram(gl, vertexSrc, glyphSrc);
+    if (!cell || !glyph) return null;
+
+    for (const program of [cell, glyph]) {
         gl.useProgram(program);
         TEXTURES.forEach((name, unit) => gl.uniform1i(gl.getUniformLocation(program, `u_${name}`), unit));
     }
+    programCache.set(gl, { cell, glyph });
+    return { cell, glyph };
+}
 
-    // every texture stays bound to its own unit
+export function createGLResources(gl: WebGL2RenderingContext) {
+    const programs = getPrograms(gl);
+    if (!programs) return null;
+
+    // every texture has its own unit
     const textures = {} as Record<TextureName, WebGLTexture>;
     TEXTURES.forEach((name, unit) => {
         const filter = name === 'media' ? gl.LINEAR : gl.NEAREST;
@@ -34,14 +51,20 @@ export function createGLResources(gl: WebGL2RenderingContext) {
 
     const cellTarget = gl.createFramebuffer()!;
 
-    const select = (name: TextureName) => gl.activeTexture(gl.TEXTURE0 + TEXTURES.indexOf(name));
+    const select = (name: TextureName) => {
+        gl.activeTexture(gl.TEXTURE0 + TEXTURES.indexOf(name));
+        gl.bindTexture(gl.TEXTURE_2D, textures[name]);
+    };
 
     return {
-        cellProgram,
-        glyphProgram,
+        programs,
         cellTarget,
 
         select,
+
+        bindAll() {
+            TEXTURES.forEach(select);
+        },
 
         resizeCells(cols: number, rows: number) {
             select('cells');
@@ -58,8 +81,6 @@ export function createGLResources(gl: WebGL2RenderingContext) {
         destroy() {
             TEXTURES.forEach(name => gl.deleteTexture(textures[name]));
             gl.deleteFramebuffer(cellTarget);
-            gl.deleteProgram(cellProgram);
-            gl.deleteProgram(glyphProgram);
         },
     };
 }

@@ -50,6 +50,7 @@ export function createParams(gl: WebGL2RenderingContext) {
         },
 
         upload() {
+            gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, buffer);
             gl.bufferSubData(gl.UNIFORM_BUFFER, 0, floats);
         },
 

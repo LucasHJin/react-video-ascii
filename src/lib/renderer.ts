@@ -8,6 +8,7 @@ import { createClickEffect } from './click-effect';
 import { createSpreadEffect } from './spread-effect';
 import { observeDevicePixelSize } from './device-pixel-size';
 import type { DevicePixelSize } from './device-pixel-size';
+import { createSurface } from './surface';
 
 export type Media = HTMLVideoElement | HTMLImageElement;
 export type UploadState = (cells: Uint8Array) => void;
@@ -28,15 +29,19 @@ export interface Renderer {
 }
 
 export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement, initial: RendererOptions): Renderer | null {
-    const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false });
-    if (!gl) return null;
+    const surface = createSurface(canvas);
+    if (!surface) return null;
+    const { gl } = surface;
 
     // an opaque canvas is black until the first draw
     canvas.style.visibility = 'hidden';
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
 
     const resources = createGLResources(gl);
-    if (!resources) return null;
+    if (!resources) {
+        surface.release();
+        return null;
+    }
 
     const params = createParams(gl);
     let options = initial;
@@ -259,15 +264,19 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         clickEffects.write(params.ripples, Math.hypot(canvasW, canvasH));
         params.upload();
 
+        surface.begin(canvasW, canvasH);
+        if (surface.shared) resources.bindAll();
+
         gl.bindFramebuffer(gl.FRAMEBUFFER, resources.cellTarget);
         gl.viewport(0, 0, gridCols, gridRows);
-        gl.useProgram(resources.cellProgram);
+        gl.useProgram(resources.programs.cell);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
 
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.viewport(0, 0, canvasW, canvasH);
-        gl.useProgram(resources.glyphProgram);
+        gl.useProgram(resources.programs.glyph);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
+        surface.present(canvasW, canvasH);
     };
 
     const releaseMedia = () => {
@@ -402,6 +411,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
 
             params.destroy();
             resources.destroy();
+            surface.release();
         },
     };
 }
