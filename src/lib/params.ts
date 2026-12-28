@@ -15,14 +15,14 @@ const OFFSETS = {
     revealProgress: 15,
     revealType: 16,
     numChars: 17,
-    circleN: 18,
-    shapeMatching: 19,
-    videoMode: 20,
-    scatterEffect: 21,
-    spreadEffect: 22,
-    mouseBrightness: 23,
-    trail: 24,
-    ripples: 24 + MAX_TRAIL * 4,
+    taps: 18,
+    shapeMatching: 20,
+    videoMode: 21,
+    scatterEffect: 22,
+    spreadEffect: 23,
+    mouseBrightness: 24,
+    trail: 28,
+    ripples: 28 + MAX_TRAIL * 4,
 };
 const SIZE = OFFSETS.ripples + MAX_RIPPLES * 4;
 

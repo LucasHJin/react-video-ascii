@@ -110,7 +110,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     };
 
     const buildShapeVectors = () => {
-        const shapeData = computeShapeVectors(splitGlyphs(options.chars));
+        const shapeData = computeShapeVectors(splitGlyphs(options.chars), charW);
         // row 0: components [v0,v1,v2,v3], row 1: components [v4,v5,_,_]
         const numChars = shapeData.length;
         const charVectorData = new Float32Array(numChars * 8);
@@ -129,6 +129,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         charH = fitFontSize(hiddenCtx, charW);
         params.setInt('cellSize', charW, charH);
         buildAtlas();
+        if (options.charMode === 'shape') buildShapeVectors();
     };
 
     const setupGrid = () => {
@@ -172,9 +173,9 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         params.setFloat('cropOffset', offsetX, offsetY);
         params.setFloat('cropScale', scaleX, scaleY);
 
-        // sampling finer than the media's own pixels adds nothing
+        // each tap blends 2 x 2 media pixels, so this many cover a whole region
         const mediaPixelsPerPixel = mediaSize.width * scaleX / canvasW;
-        params.setInt('circleN', Math.max(1, Math.round(charW / 5 * Math.min(1, mediaPixelsPerPixel))));
+        params.setInt('taps', Math.ceil(charW / 2 * mediaPixelsPerPixel / 2), Math.ceil(charH / 3 * mediaPixelsPerPixel / 2));
     };
 
     const applyDeviceSize = (size: DevicePixelSize) => {
@@ -273,6 +274,13 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         surface.begin(canvasW, canvasH);
         if (surface.shared) resources.bindAll();
 
+        if (!options.videoMode) {
+            gl.bindFramebuffer(gl.FRAMEBUFFER, resources.regionTarget);
+            gl.viewport(0, 0, gridCols * 2, gridRows * 3);
+            gl.useProgram(resources.programs.regions);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+        }
+
         gl.bindFramebuffer(gl.FRAMEBUFFER, resources.cellTarget);
         gl.viewport(0, 0, gridCols, gridRows);
         gl.useProgram(resources.programs.cell);
@@ -351,7 +359,6 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         resources = nextResources;
         params = createParams(gl);
         gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-        if (options.charMode === 'shape') buildShapeVectors();
         if (gridCols === 0) return;
         charW = gridCols = gridRows = 0;
         setupGrid();
@@ -363,8 +370,6 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         drawFrame();
         wake();
     };
-
-    if (options.charMode === 'shape') buildShapeVectors();
 
     canvas.addEventListener('mousemove', onMouseMove);
     canvas.addEventListener('mouseleave', onMouseLeave);
@@ -388,11 +393,11 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
             const prev = options;
             if ((Object.keys(next) as (keyof RendererOptions)[]).every(key => prev[key] === next[key])) return;
             options = next;
-            if (next.charMode === 'shape' && (next.chars !== prev.chars || next.charMode !== prev.charMode)) buildShapeVectors();
             // also while media is loading, since attaching at the same size reuses the grid
             if (gridCols > 0) {
                 if (next.numCols !== prev.numCols) setupGrid();
                 if (next.chars !== prev.chars || next.scatterChars !== prev.scatterChars) buildAtlas();
+                if (next.charMode === 'shape' && (next.chars !== prev.chars || next.charMode !== prev.charMode)) buildShapeVectors();
                 if (next.scatterChars !== prev.scatterChars) scatterEffects.reset();
             }
             if (loaded) {

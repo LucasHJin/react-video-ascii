@@ -7,7 +7,7 @@ precision highp usampler2D;
 #include params.glsl;
 #include color.glsl;
 
-uniform sampler2D u_media;
+uniform sampler2D u_regions; // 2 x 3 average colors per cell
 uniform sampler2D u_charVectors;
 uniform usampler2D u_scatterState; // 0 = inactive, otherwise (charIdx + 1)
 uniform usampler2D u_spreadState;
@@ -16,12 +16,6 @@ layout(location = 0) out uvec2 outCell; // atlas glyph, light * 256
 layout(location = 1) out vec4 outColor;
 
 const vec3 LUMA = vec3(0.299, 0.587, 0.114);
-
-const vec2 CIRCLES[6] = vec2[6](
-    vec2(0.25, 0.25), vec2(0.75, 0.25),
-    vec2(0.25, 0.50), vec2(0.75, 0.50),
-    vec2(0.25, 0.75), vec2(0.75, 0.75)
-);
 
 float hash(vec2 p) {
     vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -41,27 +35,9 @@ vec2 cellToPixels(vec2 cell) {
     return vec2(u_gridOffset) + cell * vec2(u_cellSize);
 }
 
-vec2 pixelsToUV(vec2 pixels) {
-    return u_cropOffset + pixels / vec2(u_resolution) * u_cropScale;
-}
-
-uint matchShape(vec2 cell) {
-    vec2 stepUV = vec2(float(u_cellSize.x) / 5.0) / vec2(u_resolution) * u_cropScale / float(u_circleN);
-
+uint matchShape(vec3 regions[6]) {
     float sv[6];
-    for (int ci = 0; ci < 6; ci++) {
-        vec2 centerUV = pixelsToUV(cellToPixels(cell + CIRCLES[ci]));
-        float total = 0.0;
-        float count = 0.0;
-        for (int dx = -u_circleN; dx <= u_circleN; dx++) {
-            int extent = int(sqrt(float(u_circleN * u_circleN - dx * dx)) + 0.001);
-            for (int dy = -extent; dy <= extent; dy++) {
-                total += dot(texture(u_media, centerUV + vec2(dx, dy) * stepUV).rgb, LUMA);
-                count++;
-            }
-        }
-        sv[ci] = total / count;
-    }
+    for (int i = 0; i < 6; i++) sv[i] = dot(regions[i], LUMA);
 
     vec4 shapeA = vec4(sv[0], sv[1], sv[2], sv[3]);
     vec2 shapeB = vec2(sv[4], sv[5]);
@@ -115,8 +91,12 @@ void main() {
         return;
     }
 
-    vec2 center = cellToPixels(cell + 0.5);
-    vec3 color = texture(u_media, pixelsToUV(center)).rgb;
+    vec3 regions[6];
+    vec3 color = vec3(0.0);
+    for (int i = 0; i < 6; i++) {
+        regions[i] = texelFetch(u_regions, ivec2(cell) * ivec2(2, 3) + ivec2(i % 2, i / 2), 0).rgb;
+        color += regions[i] / 6.0;
+    }
     outColor = vec4(adjustColor(color), 1.0);
 
     // effect glyphs follow the regular ones in the atlas
@@ -128,7 +108,7 @@ void main() {
 
     uint glyph = 0u;
     if (!u_videoMode) {
-        glyph = u_shapeMatching ? matchShape(cell) : uint(floor(dot(color, LUMA) * float(u_numChars - 1)));
+        glyph = u_shapeMatching ? matchShape(regions) : uint(floor(dot(color, LUMA) * float(u_numChars - 1)));
     }
-    outCell = uvec2(glyph, uint(min(effectLight(center) * 256.0 + 0.5, 65535.0)));
+    outCell = uvec2(glyph, uint(min(effectLight(cellToPixels(cell + 0.5)) * 256.0 + 0.5, 65535.0)));
 }

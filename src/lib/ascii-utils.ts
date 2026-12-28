@@ -1,6 +1,3 @@
-// shapes are measured at one size, since a glyph a few pixels wide has almost no shape left
-const SHAPE_WIDTH = 30;
-
 // font size at which a monospace glyph is charW wide
 export function fitFontSize(ctx: CanvasRenderingContext2D, charW: number): number {
     const probe = charW * 2;
@@ -42,54 +39,35 @@ export function drawGlyph(ctx: CanvasRenderingContext2D, glyph: string, x: numbe
     ctx.restore();
 }
 
-const CIRCLES = [
-    [0.25, 0.25], [0.75, 0.25],
-    [0.25, 0.50], [0.75, 0.50],
-    [0.25, 0.75], [0.75, 0.75],
-];
-
 // computeShapeVectors takes in glyphs and outputs a 6D vector per glyph representing its 'shape'
-function computeShapeVectors(glyphs: string[]): { char: string, vector: number[] }[] {
+function computeShapeVectors(glyphs: string[], cellW: number): { char: string, vector: number[] }[] {
     const shapeData = [];
     const charCanvas = document.createElement("canvas");
     const charCtx = charCanvas.getContext("2d", { willReadFrequently: true });
     if (!charCtx) return [];
-    const charW = SHAPE_WIDTH;
+    // at the size they are drawn, but at least two regions wide and no larger than useful
+    const charW = Math.max(2, Math.min(60, cellW));
     const charH = fitFontSize(charCtx, charW);
     charCanvas.width = charW;
     charCanvas.height = charH;
     charCtx.font = `${charH}px monospace`;
 
-    const rad = charW / 5;
-
     for (const char of glyphs) {
         drawGlyph(charCtx, char, 0, 0, charW, charH);
 
         const imageData = charCtx.getImageData(0, 0, charW, charH);
-        const vector = [];
-
-        for (const [cxFrac, cyFrac] of CIRCLES) {
-            const cx = cxFrac * charW; // convert fraction to pixel coords
-            const cy = cyFrac * charH;
-
-            let totalBrightness = 0;
-            let numPixels = 0;
-            for (let x = Math.floor(cx - rad); x <= Math.ceil(cx + rad); x += 1) {
-                for (let y = Math.floor(cy - rad); y <= Math.ceil(cy + rad); y += 1) {
-                    const dx = cx - x;
-                    const dy = cy - y;
-                    if (dx * dx + dy * dy <= rad * rad) {
-                        const i = (y * charW + x) * 4;
-                        const brightness = imageData.data[i]; // only need red channel
-                        totalBrightness += brightness / 255; // normalize for individual circle
-                        numPixels++;
-                    }
-                }
+        // average brightness of 2 x 3 regions, the same split the shader uses
+        const vector = Array(6).fill(0);
+        const pixels = Array(6).fill(0);
+        for (let y = 0; y < charH; y++) {
+            for (let x = 0; x < charW; x++) {
+                const region = Math.floor(y * 3 / charH) * 2 + Math.floor(x * 2 / charW);
+                vector[region] += imageData.data[(y * charW + x) * 4] / 255; // only need red channel
+                pixels[region]++;
             }
-
-            const coverage = numPixels > 0 ? totalBrightness / numPixels : 0;
-            vector.push(coverage);
         }
+        for (let i = 0; i < 6; ++i) vector[i] /= pixels[i];
+
         shapeData.push({char, vector});
     }
 
