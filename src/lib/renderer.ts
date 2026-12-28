@@ -95,7 +95,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
             hiddenCtx.fillText(glyphs[c], c * charW, 0);
         }
         resources.select('atlas');
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, hiddenCanvas);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, hiddenCanvas);
         params.setInt('numChars', chars.length);
         scatterEffects.reset();
     };
