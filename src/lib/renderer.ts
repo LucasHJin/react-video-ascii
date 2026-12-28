@@ -370,7 +370,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
                 }
                 if (next.numCols !== prev.numCols || next.cropFocus !== prev.cropFocus) setupCrop();
                 if (next.maxDpr !== prev.maxDpr && rawSize) applyDeviceSize(rawSize);
-                else schedule();
+                schedule();
             }
             if (next.paused !== prev.paused) applyPaused();
         },
