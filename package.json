@@ -13,6 +13,7 @@
   "files": [
     "dist"
   ],
+  "sideEffects": false,
   "main": "./dist/react-video-ascii.umd.cjs",
   "module": "./dist/react-video-ascii.js",
   "types": "./dist/index.d.ts",
