@@ -15,6 +15,7 @@ function VideoAscii({
         bgOpacityRaw = 0.3,
         revealEffect = false,
         chars = DEFAULT_CHARS,
+        fontFamily = 'monospace',
         mouseEffect = true,
         clickEffect = true,
         charMode = 'shape',
@@ -36,6 +37,7 @@ function VideoAscii({
     const options: RendererOptions = {
         ...parseProps(numColsRaw, brightnessRaw, saturationRaw, bgOpacityRaw, mouseEffect, clickEffect, revealEffect, maxDpr, shapeContrast),
         chars, charMode, videoMode, cropFocus, paused,
+        fontFamily: `${fontFamily}, monospace`,
     };
     const optionsRef = useRef(options);
 

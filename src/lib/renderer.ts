@@ -23,6 +23,7 @@ export interface RendererOptions extends ParsedProps {
     charMode: 'shape' | 'luminance';
     videoMode: boolean;
     cropFocus: 'left' | 'center' | 'right';
+    fontFamily: string;
     paused: boolean;
 }
 
@@ -72,6 +73,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     let running = false;
     let onScreen = true;
     let stale = false;
+    let destroyed = false;
     let frameReady = false;
     let frameCallbackId = 0;
     let lastTime = -1;
@@ -103,7 +105,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         const perRow = Math.ceil(Math.sqrt(glyphs.length * charH / charW));
         hiddenCanvas.width = perRow * charW;
         hiddenCanvas.height = Math.ceil(glyphs.length / perRow) * charH;
-        hiddenCtx.font = `${charH}px monospace`;
+        hiddenCtx.font = `${charH}px ${options.fontFamily}`;
         glyphs.forEach((glyph, i) => {
             drawGlyph(hiddenCtx, glyph, i % perRow * charW, Math.floor(i / perRow) * charH, charW, charH);
         });
@@ -119,7 +121,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     };
 
     const buildShapeVectors = () => {
-        const shapeData = computeShapeVectors(splitGlyphs(options.chars), charW);
+        const shapeData = computeShapeVectors(splitGlyphs(options.chars), charW, options.fontFamily);
         // row 0: components [v0,v1,v2,v3], row 1: components [v4,v5,_,_]
         const numChars = shapeData.length;
         const charVectorData = new Float32Array(numChars * 8);
@@ -135,7 +137,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         const nextCharW = Math.max(1, Math.round(canvasW / options.numCols));
         if (nextCharW === charW) return;
         charW = nextCharW;
-        charH = fitFontSize(hiddenCtx, charW);
+        charH = fitFontSize(hiddenCtx, charW, options.fontFamily);
         params.setInt('cellSize', charW, charH);
         buildAtlas();
         if (options.charMode === 'shape') buildShapeVectors();
@@ -185,6 +187,25 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         // each tap blends 2 x 2 media pixels, so this many cover a whole region
         shrink = mediaSize.width * scaleX / canvasW;
         params.setInt('taps', Math.ceil(charW / 2 * shrink / 2), Math.ceil(charH / 3 * shrink / 2));
+    };
+
+    const rebuildGlyphs = () => {
+        if (gridCols === 0) return;
+        charW = 0;
+        setupGrid();
+        setupCrop();
+    };
+
+    // a web font is only used once something asks for it, so draw with the fallback until it arrives
+    const loadFont = async () => {
+        const { fontFamily } = options;
+        const font = `16px ${fontFamily}`;
+        const text = options.chars + options.scatterChars;
+        if (document.fonts.check(font, text)) return;
+        await document.fonts.load(font, text);
+        if (destroyed || options.fontFamily !== fontFamily) return;
+        rebuildGlyphs();
+        if (loaded) schedule();
     };
 
     const applyDeviceSize = (size: DevicePixelSize) => {
@@ -399,6 +420,8 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         wake();
     };
 
+    loadFont().catch(() => {});
+
     canvas.addEventListener('mousemove', onMouseMove);
     canvas.addEventListener('mouseleave', onMouseLeave);
     canvas.addEventListener('click', onClick);
@@ -423,6 +446,10 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
             if ((Object.keys(next) as (keyof RendererOptions)[]).every(key => prev[key] === next[key])) return;
             options = next;
             // also while media is loading, since attaching at the same size reuses the grid
+            if (next.fontFamily !== prev.fontFamily) rebuildGlyphs();
+            if (next.fontFamily !== prev.fontFamily || next.chars !== prev.chars || next.scatterChars !== prev.scatterChars) {
+                loadFont().catch(() => {});
+            }
             if (gridCols > 0) {
                 if (next.numCols !== prev.numCols) setupGrid();
                 if (next.chars !== prev.chars || next.scatterChars !== prev.scatterChars) buildAtlas();
@@ -480,6 +507,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         detach: releaseMedia,
 
         destroy() {
+            destroyed = true;
             releaseMedia();
             unobserve();
             visibility.disconnect();

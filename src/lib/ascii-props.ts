@@ -47,6 +47,7 @@ interface BaseProps {
     bgOpacityRaw?: number;
     revealEffect?: boolean | RevealEffectOptions;
     chars?: string;
+    fontFamily?: string;
     mouseEffect?: boolean | MouseEffectOptions;
     clickEffect?: boolean | ClickEffectOptions;
     charMode?: 'shape' | 'luminance';

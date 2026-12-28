@@ -1,7 +1,7 @@
-// font size at which a monospace glyph is charW wide
-export function fitFontSize(ctx: CanvasRenderingContext2D, charW: number): number {
+// font size at which an M is charW wide
+export function fitFontSize(ctx: CanvasRenderingContext2D, charW: number, fontFamily: string): number {
     const probe = charW * 2;
-    ctx.font = `${probe}px monospace`;
+    ctx.font = `${probe}px ${fontFamily}`;
     return Math.max(1, Math.round(probe * charW / ctx.measureText('M').width));
 }
 
@@ -34,23 +34,24 @@ export function drawGlyph(ctx: CanvasRenderingContext2D, glyph: string, x: numbe
         ctx.fillStyle = 'gray';
         ctx.fillRect(0, 0, charW, charH);
     } else {
-        ctx.fillText(glyph, 0, 0);
+        // only proportional fonts have glyphs this narrow
+        ctx.fillText(glyph, width < charW * 0.9 ? (charW - width) / 2 : 0, 0);
     }
     ctx.restore();
 }
 
 // computeShapeVectors takes in glyphs and outputs a 6D vector per glyph representing its 'shape'
-function computeShapeVectors(glyphs: string[], cellW: number): { char: string, vector: number[] }[] {
+function computeShapeVectors(glyphs: string[], cellW: number, fontFamily: string): { char: string, vector: number[] }[] {
     const shapeData = [];
     const charCanvas = document.createElement("canvas");
     const charCtx = charCanvas.getContext("2d", { willReadFrequently: true });
     if (!charCtx) return [];
     // at the size they are drawn, but at least two regions wide and no larger than useful
     const charW = Math.max(2, Math.min(60, cellW));
-    const charH = fitFontSize(charCtx, charW);
+    const charH = fitFontSize(charCtx, charW, fontFamily);
     charCanvas.width = charW;
     charCanvas.height = charH;
-    charCtx.font = `${charH}px monospace`;
+    charCtx.font = `${charH}px ${fontFamily}`;
 
     for (const char of glyphs) {
         drawGlyph(charCtx, char, 0, 0, charW, charH);
