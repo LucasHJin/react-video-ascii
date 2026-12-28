@@ -86,11 +86,11 @@ const [video, setVideo] = useState<HTMLVideoElement | null>(null);
 | `mediaType` | `'auto' \| 'video' \| 'image'` | `'auto'` | — | How to load `src`. `auto` treats common image extensions as images and everything else as video. |
 | `media` | `HTMLVideoElement \| HTMLImageElement \| null` | — | — | A loaded element to sample instead of `src`. Pass `null` while it isn't ready. |
 | `videoMode` | `boolean` | `false` | — | Show original video/image colors instead of ASCII. |
-| `numColsRaw` | `number` | `250` | `20–1000` | Number of character columns. |
+| `numColsRaw` | `number` | `250` | `20–1000` | Number of character columns. Characters are a whole number of pixels wide, so the real count can differ slightly. |
 | `brightnessRaw` | `number` | `1.0` | `0.0–2.0` | Brightness multiplier. |
 | `saturationRaw` | `number` | `1.0` | `0.0–2.0` | Saturation multiplier. |
 | `bgOpacityRaw` | `number` | `0.3` | `0.0–1.0` | Background opacity. |
-| `chars` | `string` | *(standard)* | — | Character set, ordered dark to bright. |
+| `chars` | `string` | *(standard)* | — | Character set, ordered dark to bright. Emoji and accented characters count as one character each. |
 | `fontFamily` | `string` | `'monospace'` | — | CSS font family for the characters. Web fonts are picked up once they load. Monospace fonts look best. |
 | `charMode` | `'shape' \| 'luminance'` | `'shape'` | — | `shape` matches glyph silhouettes; `luminance` uses brightness. |
 | `shapeContrast` | `number` | `2` | `1–4` | How strongly `shape` mode favors bright parts of a cell. Higher values give crisper, sparser characters. |
@@ -113,7 +113,7 @@ Passed to `mouseEffect`. All fields optional.
 | `style` | `'brighten' \| 'scatter'` | `'brighten'` | — | `brighten` highlights chars; `scatter` replaces them. |
 | `radius` | `number` | `0.08` / `0.05` | `0.03–0.2` | Effect radius as a fraction of the smaller canvas dimension. |
 | `duration` | `number` | `1.0` | `0.1–4` | Seconds the effect lingers after the cursor leaves. |
-| `trailLen` | `number` | `15` | `0–120` | *(brighten)* Trail positions tracked. |
+| `trailLen` | `number` | `15` | `0–120` | *(brighten)* Trail positions tracked, about 60 per second. |
 | `trailDecay` | `number` | `10` | `1–15` | *(brighten)* How fast older trail positions fade. |
 | `brightness` | `number` | `2.0` | `0.2–5.0` | *(brighten)* Brightness boost at the cursor. |
 | `scatterChars` | `string` | `'->o'` | — | *(scatter)* Chars substituted near the cursor. |
@@ -126,8 +126,8 @@ Passed to `clickEffect`. All fields optional.
 
 | Field | Type | Default | Range | Description |
 |-------|------|---------|-------|-------------|
-| `style` | `'ripple' \| 'spread'` | `'ripple'` | — | `ripple` sends a brightness ring outward; `spread` expands a scatter region. |
-| `brightness` | `number` | `1.1` | `1.05–2.0` | *(ripple)* Brightness of the ripple ring. |
+| `style` | `'ripple' \| 'spread'` | `'ripple'` | — | `ripple` brightens a disc that grows outward; `spread` expands a scatter region. |
+| `brightness` | `number` | `1.1` | `1.05–2.0` | *(ripple)* Brightness inside the ripple, fading as it grows. |
 | `speed` | `number` | `2` | `0.5–4.0` | *(ripple)* Ripple expansion speed. |
 | `spreadExpandDuration` | `number` | `1.5` | `0.5–5.0` | *(spread)* Seconds for the region to fully expand. |
 | `spreadSpeed` | `number` | `7.5` | `0.5–10.0` | *(spread)* Speed of the spread wave front. |
