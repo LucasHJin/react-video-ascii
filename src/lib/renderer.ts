@@ -303,6 +303,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     };
 
     const tick = () => {
+        cancelAnimationFrame(frameId);
         frameId = 0;
         // checked before drawing, so one more frame clears an effect that has just ended
         const animating = isAnimating();
