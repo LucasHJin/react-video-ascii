@@ -67,12 +67,17 @@ function VideoAscii({
             rendererRef.current?.attach(media, !external);
         };
 
+        const onCanPlay = () => {
+            if (optionsRef.current.paused) video?.pause();
+            else video?.play();
+        };
+
         const onEnded = () => {
             if (!video) return;
             currentVidIndex = (currentVidIndex + 1) % sources.length;
             video.src = sources[currentVidIndex];
             video.load();
-            video.addEventListener('canplay', () => video.play(), { once: true });
+            video.addEventListener('canplay', onCanPlay, { once: true });
         };
 
         if (video) {
@@ -98,6 +103,7 @@ function VideoAscii({
         return () => {
             if (video) {
                 video.removeEventListener("loadeddata", onLoaded);
+                video.removeEventListener("canplay", onCanPlay);
                 if (isMultiSource) {
                     video.removeEventListener("ended", onEnded);
                 }
