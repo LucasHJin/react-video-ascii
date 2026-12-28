@@ -454,7 +454,10 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
                 if (next.numCols !== prev.numCols) setupGrid();
                 if (next.chars !== prev.chars || next.scatterChars !== prev.scatterChars) buildAtlas();
                 if (next.charMode === 'shape' && (next.chars !== prev.chars || next.charMode !== prev.charMode)) buildShapeVectors();
-                if (next.scatterChars !== prev.scatterChars) scatterEffects.reset();
+                if (next.scatterChars !== prev.scatterChars) {
+                    scatterEffects.reset();
+                    spreadEffects.reset();
+                }
             }
             if (loaded) {
                 if (next.revealEffectFlag !== prev.revealEffectFlag || next.revealDuration !== prev.revealDuration) {
