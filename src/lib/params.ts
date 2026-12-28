@@ -1,5 +1,9 @@
 export const MAX_TRAIL = 120;
 export const MAX_RIPPLES = 30;
+// 15 regions and their average make up a shape, which exactly fills a mat4
+export const REGION_COLS = 3;
+export const REGION_ROWS = 5;
+export const AVERAGE_WEIGHT = 4;
 
 // offsets in 4-byte units, keep in sync with shaders/params.glsl
 const OFFSETS = {

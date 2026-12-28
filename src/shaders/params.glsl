@@ -1,6 +1,8 @@
 // keep in sync with lib/params.ts
 #define MAX_TRAIL 120
 #define MAX_RIPPLES 30
+#define REGIONS ivec2(3, 5)
+#define AVERAGE_WEIGHT 4.0
 
 layout(std140) uniform Params {
     ivec2 u_resolution;

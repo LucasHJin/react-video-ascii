@@ -1,7 +1,7 @@
 import { computeShapeVectors, drawGlyph, fitFontSize, splitGlyphs } from './ascii-utils';
 import type { ParsedProps } from './ascii-props';
 import { createGLResources } from './create-gl-resources';
-import { createParams } from './params';
+import { createParams, REGION_COLS, REGION_ROWS } from './params';
 import { createScatterEffect } from './scatter-effect';
 import { createMouseTrail } from './brighten-effect';
 import { createClickEffect } from './click-effect';
@@ -145,16 +145,15 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     };
 
     const buildShapeVectors = () => {
-        const shapeData = computeShapeVectors(splitGlyphs(options.chars), charW, options.fontFamily);
-        // row 0: components [v0,v1,v2,v3], row 1: components [v4,v5,_,_]
-        const numChars = shapeData.length;
-        const charVectorData = new Float32Array(numChars * 8);
-        shapeData.forEach(({ vector }, i) => {
-            charVectorData.set(vector.slice(0, 4), i * 4);
-            charVectorData.set(vector.slice(4), (numChars + i) * 4);
+        const shapes = computeShapeVectors(splitGlyphs(options.chars), charW, options.fontFamily);
+        // one column of four pixels per character
+        const numChars = shapes.length;
+        const charVectorData = new Float32Array(numChars * 16);
+        shapes.forEach((shape, i) => {
+            for (let row = 0; row < 4; row++) charVectorData.set(shape.slice(row * 4, row * 4 + 4), (row * numChars + i) * 4);
         });
         resources.select('charVectors');
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, numChars, 2, 0, gl.RGBA, gl.FLOAT, charVectorData);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, numChars, 4, 0, gl.RGBA, gl.FLOAT, charVectorData);
     };
 
     const setupCells = () => {
@@ -210,7 +209,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
 
         // each tap blends 2 x 2 media pixels, so this many cover a whole region
         shrink = mediaSize.width * scaleX / canvasW;
-        params.setInt('taps', Math.ceil(charW / 2 * shrink / 2), Math.ceil(charH / 3 * shrink / 2));
+        params.setInt('taps', Math.ceil(charW / REGION_COLS * shrink / 2), Math.ceil(charH / REGION_ROWS * shrink / 2));
     };
 
     const rebuildGlyphs = () => {
@@ -358,7 +357,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
 
         if (!options.videoMode) {
             gl.bindFramebuffer(gl.FRAMEBUFFER, resources.regionTarget);
-            gl.viewport(0, 0, gridCols * 2, gridRows * 3);
+            gl.viewport(0, 0, gridCols * REGION_COLS, gridRows * REGION_ROWS);
             gl.useProgram(resources.programs.regions);
             gl.drawArrays(gl.TRIANGLES, 0, 3);
         }

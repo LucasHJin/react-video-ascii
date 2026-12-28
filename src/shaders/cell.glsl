@@ -7,7 +7,7 @@ precision highp usampler2D;
 #include params.glsl;
 #include color.glsl;
 
-uniform sampler2D u_regions; // 2 x 3 average colors per cell
+uniform sampler2D u_regions; // average colors, REGIONS per cell
 uniform sampler2D u_charVectors;
 uniform usampler2D u_scatterState; // 0 = inactive, otherwise (charIdx + 1)
 uniform usampler2D u_spreadState;
@@ -35,25 +35,24 @@ vec2 cellToPixels(vec2 cell) {
     return vec2(u_gridOffset) + cell * vec2(u_cellSize);
 }
 
-uint matchShape(vec3 regions[6]) {
-    float sv[6];
-    for (int i = 0; i < 6; i++) sv[i] = dot(regions[i], LUMA);
-
-    vec4 shapeA = vec4(sv[0], sv[1], sv[2], sv[3]);
-    vec2 shapeB = vec2(sv[4], sv[5]);
-    vec4 peaks = max(shapeA, shapeB.xyxy);
+uint matchShape(mat4 shape, float average) {
+    vec4 peaks = max(max(shape[0], shape[1]), max(shape[2], shape[3]));
     float peak = max(max(peaks.x, peaks.y), max(peaks.z, peaks.w));
     if (peak > 0.0) {
-        shapeA = peak * pow(shapeA / peak, vec4(u_shapeContrast));
-        shapeB = peak * pow(shapeB / peak, vec2(u_shapeContrast));
+        for (int i = 0; i < 4; i++) shape[i] = peak * pow(shape[i] / peak, vec4(u_shapeContrast));
     }
+
+    // keeps the overall brightness right, which the regions alone do not
+    shape[3][3] = average * AVERAGE_WEIGHT;
 
     uint bestChar = 0u;
     float bestDist = 1e10;
     for (int i = 0; i < u_numChars; i++) {
-        vec4 diffA = shapeA - texelFetch(u_charVectors, ivec2(i, 0), 0);
-        vec2 diffB = shapeB - texelFetch(u_charVectors, ivec2(i, 1), 0).rg;
-        float dist = dot(diffA, diffA) + dot(diffB, diffB);
+        float dist = 0.0;
+        for (int j = 0; j < 4; j++) {
+            vec4 diff = shape[j] - texelFetch(u_charVectors, ivec2(i, j), 0);
+            dist += dot(diff, diff);
+        }
         if (dist < bestDist) {
             bestDist = dist;
             bestChar = uint(i);
@@ -91,13 +90,17 @@ void main() {
         return;
     }
 
-    vec3 regions[6];
+    mat4 shape = mat4(0.0); // one brightness per region
+    float average = 0.0;
     vec3 light = vec3(0.0);
-    for (int i = 0; i < 6; i++) {
-        regions[i] = texelFetch(u_regions, ivec2(cell) * ivec2(2, 3) + ivec2(i % 2, i / 2), 0).rgb;
-        light += toLinear(regions[i]) / 6.0;
+    for (int i = 0; i < REGIONS.x * REGIONS.y; i++) {
+        vec3 region = texelFetch(u_regions, ivec2(cell) * REGIONS + ivec2(i % REGIONS.x, i / REGIONS.x), 0).rgb;
+        float brightness = dot(region, LUMA);
+        shape[i / 4][i % 4] = brightness;
+        average += brightness / float(REGIONS.x * REGIONS.y);
+        light += toLinear(region);
     }
-    vec3 color = toGamma(light);
+    vec3 color = toGamma(light / float(REGIONS.x * REGIONS.y));
     outColor = vec4(adjustColor(color), 1.0);
 
     // effect glyphs follow the regular ones in the atlas
@@ -109,7 +112,7 @@ void main() {
 
     uint glyph = 0u;
     if (!u_videoMode) {
-        glyph = u_shapeMatching ? matchShape(regions) : uint(dot(color, LUMA) * float(u_numChars - 1) + 0.001);
+        glyph = u_shapeMatching ? matchShape(shape, average) : uint(dot(color, LUMA) * float(u_numChars - 1) + 0.001);
     }
     outCell = uvec2(glyph, uint(min(effectLight(cellToPixels(cell + 0.5)) * 256.0 + 0.5, 65535.0)));
 }

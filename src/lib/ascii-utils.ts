@@ -1,3 +1,5 @@
+import { AVERAGE_WEIGHT, REGION_COLS, REGION_ROWS } from './params';
+
 // font size at which an M is charW wide
 export function fitFontSize(ctx: CanvasRenderingContext2D, charW: number, fontFamily: string): number {
     const probe = charW * 2;
@@ -41,54 +43,45 @@ export function drawGlyph(ctx: CanvasRenderingContext2D, glyph: string, x: numbe
     ctx.restore();
 }
 
-// computeShapeVectors takes in glyphs and outputs a 6D vector per glyph representing its 'shape'
-function computeShapeVectors(glyphs: string[], cellW: number, fontFamily: string): { char: string, vector: number[] }[] {
-    const shapeData = [];
-    const charCanvas = document.createElement("canvas");
-    const charCtx = charCanvas.getContext("2d", { willReadFrequently: true });
-    if (!charCtx) return [];
-    // at the size they are drawn, but at least two regions wide and no larger than useful
-    const charW = Math.max(2, Math.min(60, cellW));
-    const charH = fitFontSize(charCtx, charW, fontFamily);
-    charCanvas.width = charW;
-    charCanvas.height = charH;
-    charCtx.font = `${charH}px ${fontFamily}`;
+// outputs the 'shape' of each glyph: how bright each region is, then the weighted average
+export function computeShapeVectors(glyphs: string[], cellW: number, fontFamily: string): number[][] {
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) return [];
+    // at the size they are drawn, but no larger than useful
+    const charW = Math.min(60, cellW);
+    const charH = fitFontSize(ctx, charW, fontFamily);
+    canvas.width = charW;
+    canvas.height = charH;
+    ctx.font = `${charH}px ${fontFamily}`;
 
-    for (const char of glyphs) {
-        drawGlyph(charCtx, char, 0, 0, charW, charH);
-
-        const imageData = charCtx.getImageData(0, 0, charW, charH);
-        // average brightness of 2 x 3 regions, the same split the shader uses
-        const vector = Array(6).fill(0);
-        const pixels = Array(6).fill(0);
-        for (let y = 0; y < charH; y++) {
-            for (let x = 0; x < charW; x++) {
-                const region = Math.floor(y * 3 / charH) * 2 + Math.floor(x * 2 / charW);
-                vector[region] += imageData.data[(y * charW + x) * 4] / 255; // only need red channel
-                pixels[region]++;
+    const width = charW / REGION_COLS;
+    const height = charH / REGION_ROWS;
+    const shapes = glyphs.map(glyph => {
+        drawGlyph(ctx, glyph, 0, 0, charW, charH);
+        const { data } = ctx.getImageData(0, 0, charW, charH);
+        return Array.from({ length: REGION_COLS * REGION_ROWS }, (_, i) => {
+            const left = i % REGION_COLS * width;
+            const top = Math.floor(i / REGION_COLS) * height;
+            let total = 0;
+            for (let y = Math.floor(top); y < Math.min(charH, top + height); y++) {
+                for (let x = Math.floor(left); x < Math.min(charW, left + width); x++) {
+                    // pixels on a border count towards both sides
+                    const shareX = Math.min(x + 1, left + width) - Math.max(x, left);
+                    const shareY = Math.min(y + 1, top + height) - Math.max(y, top);
+                    total += shareX * shareY * data[(y * charW + x) * 4]; // only need red channel
+                }
             }
-        }
-        for (let i = 0; i < 6; ++i) vector[i] /= pixels[i] || 1;
+            return total;
+        });
+    });
 
-        shapeData.push({char, vector});
-    }
-
-    // normalize all data relative to each other
-    const maxPerDim = Array(6).fill(0);
-    for (const { vector } of shapeData) {
-        for (let i = 0; i < 6; ++i) {
-            if (vector[i] > maxPerDim[i]) {
-                maxPerDim[i] = vector[i];
-            }
-        }
-    }
-    for (const { vector } of shapeData) {
-        for (let i = 0; i < 6; ++i) {
-            vector[i] /= maxPerDim[i] || 1;
-        }
-    }
-
-    return shapeData;
+    // the brightest region and the brightest glyph stand for white
+    const sums = shapes.map(shape => shape.reduce((sum, region) => sum + region, 0));
+    const maxRegion = Math.max(...shapes.map(shape => Math.max(...shape))) || 1;
+    const maxSum = Math.max(...sums) || 1;
+    return shapes.map((shape, i) => [
+        ...shape.map(region => region / maxRegion),
+        sums[i] / maxSum * AVERAGE_WEIGHT,
+    ]);
 }
-
-export { computeShapeVectors };
