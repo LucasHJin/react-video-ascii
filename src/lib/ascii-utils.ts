@@ -1,23 +1,29 @@
+// shapes are measured at one size, since a glyph a few pixels wide has almost no shape left
+const SHAPE_WIDTH = 30;
+
+// font size at which a monospace glyph is charW wide
+export function fitFontSize(ctx: CanvasRenderingContext2D, charW: number): number {
+    const probe = charW * 2;
+    ctx.font = `${probe}px monospace`;
+    return Math.max(1, Math.round(probe * charW / ctx.measureText('M').width));
+}
+
 const CIRCLES = [
     [0.25, 0.25], [0.75, 0.25],
     [0.25, 0.50], [0.75, 0.50],
     [0.25, 0.75], [0.75, 0.75],
 ];
 
-const SIMPLE_CIRCLES = [
-    [0, 0], [1, 0],
-    [0, 1], [1, 1],
-    [0, 2], [1, 2],
-]
-
 // computeShapeVectors takes in chars and outputs a 6D vector per char representing its 'shape'
-function computeShapeVectors(chars: string, charW: number, charH: number): { char: string, vector: number[] }[] {
+function computeShapeVectors(chars: string): { char: string, vector: number[] }[] {
     const shapeData = [];
     const charCanvas = document.createElement("canvas");
-    charCanvas.width = charW;
-    charCanvas.height = charH;
     const charCtx = charCanvas.getContext("2d", { willReadFrequently: true });
     if (!charCtx) return [];
+    const charW = SHAPE_WIDTH;
+    const charH = fitFontSize(charCtx, charW);
+    charCanvas.width = charW;
+    charCanvas.height = charH;
     charCtx.font = `${charH}px monospace`;
     charCtx.textBaseline = 'top';
 
@@ -75,4 +81,4 @@ function computeShapeVectors(chars: string, charW: number, charH: number): { cha
     return shapeData;
 }
 
-export { computeShapeVectors, CIRCLES, SIMPLE_CIRCLES};
+export { computeShapeVectors };

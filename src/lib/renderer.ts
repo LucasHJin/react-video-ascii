@@ -1,4 +1,4 @@
-import { computeShapeVectors } from './ascii-utils';
+import { computeShapeVectors, fitFontSize } from './ascii-utils';
 import type { ParsedProps } from './ascii-props';
 import { createGLResources } from './create-gl-resources';
 import { createParams } from './params';
@@ -105,7 +105,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     };
 
     const buildShapeVectors = () => {
-        const shapeData = computeShapeVectors(options.chars, charW, charH);
+        const shapeData = computeShapeVectors(options.chars);
         // row 0: components [v0,v1,v2,v3], row 1: components [v4,v5,_,_]
         const numChars = shapeData.length;
         const charVectorData = new Float32Array(numChars * 8);
@@ -117,21 +117,13 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, numChars, 2, 0, gl.RGBA, gl.FLOAT, charVectorData);
     };
 
-    const buildGlyphs = () => {
-        if (options.charMode === 'shape') buildShapeVectors();
-        buildAtlas();
-    };
-
     const setupCells = () => {
         const nextCharW = Math.max(1, Math.floor(canvasW / options.numCols));
         if (nextCharW === charW) return;
         charW = nextCharW;
-        // measure at double width, then scale the font so one glyph is exactly charW wide
-        const probe = charW * 2;
-        hiddenCtx.font = `${probe}px monospace`;
-        charH = Math.max(1, Math.round(probe * charW / hiddenCtx.measureText('M').width));
+        charH = fitFontSize(hiddenCtx, charW);
         params.setInt('cellSize', charW, charH);
-        buildGlyphs();
+        buildAtlas();
     };
 
     const setupGrid = () => {
@@ -342,6 +334,8 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         }
     };
 
+    if (options.charMode === 'shape') buildShapeVectors();
+
     canvas.addEventListener('mousemove', onMouseMove);
     canvas.addEventListener('mouseleave', onMouseLeave);
     canvas.addEventListener('click', onClick);
@@ -364,10 +358,11 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
             const prev = options;
             if ((Object.keys(next) as (keyof RendererOptions)[]).every(key => prev[key] === next[key])) return;
             options = next;
+            if (next.charMode === 'shape' && (next.chars !== prev.chars || next.charMode !== prev.charMode)) buildShapeVectors();
             // also while media is loading, since attaching at the same size reuses the grid
             if (gridCols > 0) {
                 if (next.numCols !== prev.numCols) setupGrid();
-                if (next.chars !== prev.chars || next.charMode !== prev.charMode || next.scatterChars !== prev.scatterChars) buildGlyphs();
+                if (next.chars !== prev.chars || next.scatterChars !== prev.scatterChars) buildAtlas();
                 if (next.scatterChars !== prev.scatterChars) scatterEffects.reset();
             }
             if (loaded) {
