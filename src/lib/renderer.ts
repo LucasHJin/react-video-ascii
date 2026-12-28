@@ -56,6 +56,8 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     let rawSize: DevicePixelSize | null = null;
     let frameId = 0;
     let running = false;
+    let onScreen = true;
+    let stale = false;
     let frameReady = false;
     let frameCallbackId = 0;
     let lastTime = -1;
@@ -307,7 +309,8 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     );
 
     const schedule = () => {
-        if (!frameId) frameId = requestAnimationFrame(tick);
+        if (!onScreen) stale = true;
+        else if (!frameId) frameId = requestAnimationFrame(tick);
     };
 
     const tick = () => {
@@ -351,6 +354,14 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         rawSize = size;
         if (loaded && size.width > 0 && size.height > 0) applyDeviceSize(size);
     });
+
+    // the margin leaves time to draw before the canvas scrolls into view
+    const visibility = new IntersectionObserver(entries => {
+        onScreen = entries[entries.length - 1].isIntersecting;
+        if (onScreen && stale && loaded) schedule();
+        if (onScreen) stale = false;
+    }, { rootMargin: '25%' });
+    visibility.observe(container);
 
     return {
         update(next) {
@@ -400,6 +411,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         destroy() {
             releaseMedia();
             unobserve();
+            visibility.disconnect();
             canvas.removeEventListener('mousemove', onMouseMove);
             canvas.removeEventListener('mouseleave', onMouseLeave);
             canvas.removeEventListener('click', onClick);
