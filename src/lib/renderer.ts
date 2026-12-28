@@ -121,7 +121,6 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         params.setInt('cellSize', charW, charH);
         params.setInt('gridSize', gridCols, gridRows);
         params.setInt('gridOffset', gridOffsetX, gridOffsetY);
-        params.setInt('circleN', Math.max(1, Math.round(charW / 5)));
 
         scatterEffects.setup(gridCols, gridRows, charW, charH, gridOffsetX, gridOffsetY, uploadState('scatterState'));
         spreadEffects.setup(gridCols, gridRows, charW, charH, gridOffsetX, gridOffsetY, uploadState('spreadState'));
@@ -162,6 +161,10 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         }
         params.setFloat('cropOffset', offsetX, offsetY);
         params.setFloat('cropScale', scaleX, scaleY);
+
+        // sampling finer than the media's own pixels adds nothing
+        const mediaPixelsPerPixel = mediaSize.width * scaleX / canvasW;
+        params.setInt('circleN', Math.max(1, Math.round(charW / 5 * Math.min(1, mediaPixelsPerPixel))));
     };
 
     const applyDeviceSize = (size: DevicePixelSize) => {
@@ -342,7 +345,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
             if (loaded) {
                 if (next.numCols !== prev.numCols) setupGrid();
                 else if (next.scatterChars !== prev.scatterChars) buildAtlas();
-                if (next.cropFocus !== prev.cropFocus) setupCrop();
+                if (next.numCols !== prev.numCols || next.cropFocus !== prev.cropFocus) setupCrop();
                 if (next.maxDpr !== prev.maxDpr && rawSize) applyDeviceSize(rawSize);
                 else schedule();
             }

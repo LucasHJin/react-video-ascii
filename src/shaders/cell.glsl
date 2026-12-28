@@ -49,38 +49,35 @@ uint matchShape(vec2 cell) {
     vec2 stepUV = vec2(float(u_cellSize.x) / 5.0) / vec2(u_resolution) * u_cropScale / float(u_circleN);
 
     float sv[6];
-    float maxVal = 0.0;
     for (int ci = 0; ci < 6; ci++) {
         vec2 centerUV = pixelsToUV(cellToPixels(cell + CIRCLES[ci]));
         float total = 0.0;
-        int count = 0;
+        float count = 0.0;
         for (int dx = -u_circleN; dx <= u_circleN; dx++) {
-            for (int dy = -u_circleN; dy <= u_circleN; dy++) {
-                if (dx * dx + dy * dy <= u_circleN * u_circleN) {
-                    total += dot(texture(u_media, centerUV + vec2(dx, dy) * stepUV).rgb, LUMA);
-                    count++;
-                }
+            int extent = int(sqrt(float(u_circleN * u_circleN - dx * dx)));
+            for (int dy = -extent; dy <= extent; dy++) {
+                total += dot(texture(u_media, centerUV + vec2(dx, dy) * stepUV).rgb, LUMA);
+                count++;
             }
         }
-        sv[ci] = total / float(count);
-        maxVal = max(maxVal, sv[ci]);
+        sv[ci] = total / count;
     }
 
-    if (maxVal > 0.0) {
-        for (int d = 0; d < 6; d++) sv[d] = pow(sv[d] / maxVal, 2.0) * maxVal;
+    vec4 shapeA = vec4(sv[0], sv[1], sv[2], sv[3]);
+    vec2 shapeB = vec2(sv[4], sv[5]);
+    vec4 peaks = max(shapeA, shapeB.xyxy);
+    float peak = max(max(peaks.x, peaks.y), max(peaks.z, peaks.w));
+    if (peak > 0.0) {
+        shapeA *= shapeA / peak;
+        shapeB *= shapeB / peak;
     }
 
     uint bestChar = 0u;
     float bestDist = 1e10;
     for (int i = 0; i < u_numChars; i++) {
-        vec4 r0 = texelFetch(u_charVectors, ivec2(i, 0), 0);
-        vec4 r1 = texelFetch(u_charVectors, ivec2(i, 1), 0);
-        float diffs[6] = float[6](
-            sv[0] - r0.r, sv[1] - r0.g, sv[2] - r0.b, sv[3] - r0.a,
-            sv[4] - r1.r, sv[5] - r1.g
-        );
-        float dist = 0.0;
-        for (int d = 0; d < 6; d++) dist += diffs[d] * diffs[d];
+        vec4 diffA = shapeA - texelFetch(u_charVectors, ivec2(i, 0), 0);
+        vec2 diffB = shapeB - texelFetch(u_charVectors, ivec2(i, 1), 0).rg;
+        float dist = dot(diffA, diffA) + dot(diffB, diffB);
         if (dist < bestDist) {
             bestDist = dist;
             bestChar = uint(i);
