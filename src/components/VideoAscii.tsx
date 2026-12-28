@@ -107,6 +107,8 @@ function VideoAscii({
             if (video) {
                 video.removeEventListener("loadeddata", onLoaded);
                 video.removeEventListener("canplay", onCanPlay);
+                // set while playing a playlist, and it would win over the next <source>
+                if (!external) video.removeAttribute("src");
                 if (isMultiSource) {
                     video.removeEventListener("ended", onEnded);
                 }
