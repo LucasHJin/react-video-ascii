@@ -1,3 +1,5 @@
+import { MAX_TRAIL } from './params';
+
 export const DEFAULT_CHARS = " `.',-_:!;|\"~+^lr[](\\/L)>t<v=Tz?icf1{sIxY*jJno}CZyVwmSXRqM$O%#9&NW0Q@";
 
 export interface MouseEffectOptions {
@@ -45,9 +47,11 @@ interface BaseProps {
     bgOpacityRaw?: number;
     revealEffect?: boolean | RevealEffectOptions;
     chars?: string;
+    fontFamily?: string;
     mouseEffect?: boolean | MouseEffectOptions;
     clickEffect?: boolean | ClickEffectOptions;
     charMode?: 'shape' | 'luminance';
+    shapeContrast?: number;
     className?: string;
     cropFocus?: 'left' | 'center' | 'right';
     maxDpr?: number;
@@ -94,6 +98,7 @@ export interface ParsedProps {
     revealDuration: number;
     revealEffectFlag: number;
     maxDpr: number;
+    shapeContrast: number;
 }
 
 export function parseProps(
@@ -104,7 +109,8 @@ export function parseProps(
     mouseEffect: boolean | MouseEffectOptions,
     clickEffect: boolean | ClickEffectOptions,
     revealEffect: boolean | RevealEffectOptions,
-    maxDprRaw?: number,
+    maxDprRaw: number | undefined,
+    shapeContrastRaw: number,
 ): ParsedProps {
     // destructure effects
     const mouseEnabled = !!mouseEffect;
@@ -135,12 +141,12 @@ export function parseProps(
     let revealDuration = revealOpts.duration ?? 0.4;
 
     // prop checks
-    const numCols = Math.max(20, Math.min(350, Math.round(numColsRaw)));
+    const numCols = Math.max(20, Math.min(1000, Math.round(numColsRaw)));
     const brightness = Math.max(0.0, Math.min(2.0, brightnessRaw));
     const saturation = Math.max(0.0, Math.min(2.0, saturationRaw));
     const bgOpacity = Math.max(0.0, Math.min(1.0, bgOpacityRaw));
     revealDuration = Math.max(0.1, Math.min(4, revealDuration));
-    trailLen = Math.max(0, Math.min(30, Math.round(trailLen)));
+    trailLen = Math.max(0, Math.min(MAX_TRAIL, Math.round(trailLen)));
     trailDecay = Math.max(1, Math.min(15, trailDecay));
     duration = Math.max(0.1, Math.min(4, duration));
     mouseRadius = Math.max(0.03, Math.min(0.2, mouseRadius));
@@ -149,6 +155,7 @@ export function parseProps(
     clickSpeed = Math.max(0.5, Math.min(4.0, clickSpeed));
     spreadExpandDuration = Math.max(0.5, Math.min(5.0, spreadExpandDuration));
     spreadSpeed = Math.max(0.5, Math.min(10.0, spreadSpeed));
+    const shapeContrast = Math.max(1, Math.min(4, shapeContrastRaw));
     const maxDpr = maxDprRaw === undefined ? Infinity : Math.max(1, Math.min(4, maxDprRaw));
 
     let revealEffectFlag;
@@ -169,6 +176,6 @@ export function parseProps(
         clickEnabled, clickBrightness, clickSpeed,
         spreadEnabled, spreadExpandDuration, spreadSpeed,
         revealEnabled, revealType, revealDuration, revealEffectFlag,
-        maxDpr,
+        maxDpr, shapeContrast,
     };
 }

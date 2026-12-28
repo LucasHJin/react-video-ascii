@@ -1,4 +1,4 @@
-import { computeShapeVectors } from './ascii-utils';
+import { computeShapeVectors, drawGlyph, fitFontSize, splitGlyphs } from './ascii-utils';
 import type { ParsedProps } from './ascii-props';
 import { createGLResources } from './create-gl-resources';
 import { createParams } from './params';
@@ -9,8 +9,13 @@ import { createSpreadEffect } from './spread-effect';
 import { observeDevicePixelSize } from './device-pixel-size';
 import type { DevicePixelSize } from './device-pixel-size';
 import { createSurface } from './surface';
+import { playAnimatedImage } from './animated-image';
+import type { AnimatedImage } from './animated-image';
 
 export type Media = HTMLVideoElement | HTMLImageElement;
+// below this, plain filtering already reads every media pixel
+const MIP_THRESHOLD = 2;
+
 export type UploadState = (cells: Uint8Array) => void;
 
 export interface RendererOptions extends ParsedProps {
@@ -18,6 +23,7 @@ export interface RendererOptions extends ParsedProps {
     charMode: 'shape' | 'luminance';
     videoMode: boolean;
     cropFocus: 'left' | 'center' | 'right';
+    fontFamily: string;
     paused: boolean;
 }
 
@@ -29,7 +35,7 @@ export interface Renderer {
 }
 
 export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement, initial: RendererOptions): Renderer | null {
-    const surface = createSurface(canvas);
+    const surface = createSurface(canvas, () => restore());
     if (!surface) return null;
     const { gl } = surface;
 
@@ -37,16 +43,18 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     canvas.style.visibility = 'hidden';
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
 
-    const resources = createGLResources(gl);
-    if (!resources) {
+    const firstResources = createGLResources(gl);
+    if (!firstResources) {
         surface.release();
         return null;
     }
 
-    const params = createParams(gl);
+    let resources = firstResources;
+    let params = createParams(gl);
     let options = initial;
     let media: Media | null = null;
     let video: HTMLVideoElement | null = null;
+    let animation: AnimatedImage | null = null;
     let owned = false;
     let loaded = false;
     let gridCols = 0;
@@ -58,21 +66,28 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     let canvasW = 0;
     let canvasH = 0;
     let pixelScale = 1;
+    let scatterCount = 0;
+    let croppedFor = { width: 0, height: 0 };
     let rawSize: DevicePixelSize | null = null;
     let frameId = 0;
     let running = false;
     let onScreen = true;
     let stale = false;
+    let destroyed = false;
     let frameReady = false;
     let frameCallbackId = 0;
     let lastTime = -1;
+    let shrink = 1; // media pixels per canvas pixel
+    let mipsReady = false;
+    let usingMips = false;
     let startTime = -1;
 
     const getOptions = () => options;
-    const scatterEffects = createScatterEffect(getOptions);
+    const pickScatterChar = () => Math.floor(Math.random() * scatterCount);
+    const scatterEffects = createScatterEffect(getOptions, pickScatterChar);
     const trailEffects = createMouseTrail(getOptions);
     const clickEffects = createClickEffect(getOptions, () => pixelScale);
-    const spreadEffects = createSpreadEffect(getOptions);
+    const spreadEffects = createSpreadEffect(getOptions, pickScatterChar);
 
     const hiddenCanvas = document.createElement('canvas');
     const hiddenCtx = hiddenCanvas.getContext('2d')!;
@@ -83,20 +98,21 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
             : { width: media?.naturalWidth ?? 0, height: media?.naturalHeight ?? 0 };
 
     const buildAtlas = () => {
-        const glyphs = options.chars + options.scatterChars;
-        hiddenCanvas.width = glyphs.length * charW;
-        hiddenCanvas.height = charH;
-        hiddenCtx.font = `${charH}px monospace`;
-        hiddenCtx.fillStyle = 'black';
-        hiddenCtx.fillRect(0, 0, hiddenCanvas.width, charH);
-        hiddenCtx.fillStyle = 'white';
-        hiddenCtx.textBaseline = 'top';
-        for (let c = 0; c < glyphs.length; c++) {
-            hiddenCtx.fillText(glyphs[c], c * charW, 0);
-        }
+        const chars = splitGlyphs(options.chars);
+        const scatterChars = splitGlyphs(options.scatterChars);
+        const glyphs = [...chars, ...scatterChars];
+        // close to square, since one long row can be wider than the largest texture
+        const perRow = Math.ceil(Math.sqrt(glyphs.length * charH / charW));
+        hiddenCanvas.width = perRow * charW;
+        hiddenCanvas.height = Math.ceil(glyphs.length / perRow) * charH;
+        hiddenCtx.font = `${charH}px ${options.fontFamily}`;
+        glyphs.forEach((glyph, i) => {
+            drawGlyph(hiddenCtx, glyph, i % perRow * charW, Math.floor(i / perRow) * charH, charW, charH);
+        });
         resources.select('atlas');
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, hiddenCanvas);
-        params.setInt('numChars', options.chars.length);
+        params.setInt('numChars', chars.length);
+        scatterCount = scatterChars.length;
     };
 
     const uploadState = (name: 'scatterState' | 'spreadState'): UploadState => cells => {
@@ -105,7 +121,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     };
 
     const buildShapeVectors = () => {
-        const shapeData = computeShapeVectors(options.chars, charW, charH);
+        const shapeData = computeShapeVectors(splitGlyphs(options.chars), charW, options.fontFamily);
         // row 0: components [v0,v1,v2,v3], row 1: components [v4,v5,_,_]
         const numChars = shapeData.length;
         const charVectorData = new Float32Array(numChars * 8);
@@ -117,21 +133,14 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, numChars, 2, 0, gl.RGBA, gl.FLOAT, charVectorData);
     };
 
-    const buildGlyphs = () => {
-        if (options.charMode === 'shape') buildShapeVectors();
-        buildAtlas();
-    };
-
     const setupCells = () => {
-        const nextCharW = Math.max(1, Math.floor(canvasW / options.numCols));
+        const nextCharW = Math.max(1, Math.round(canvasW / options.numCols));
         if (nextCharW === charW) return;
         charW = nextCharW;
-        // measure at double width, then scale the font so one glyph is exactly charW wide
-        const probe = charW * 2;
-        hiddenCtx.font = `${probe}px monospace`;
-        charH = Math.max(1, Math.round(probe * charW / hiddenCtx.measureText('M').width));
+        charH = fitFontSize(hiddenCtx, charW, options.fontFamily);
         params.setInt('cellSize', charW, charH);
-        buildGlyphs();
+        buildAtlas();
+        if (options.charMode === 'shape') buildShapeVectors();
     };
 
     const setupGrid = () => {
@@ -156,6 +165,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
 
     const setupCrop = () => {
         const mediaSize = getMediaSize();
+        croppedFor = mediaSize;
         if (mediaSize.width === 0 || mediaSize.height === 0) return;
         const mediaAR = mediaSize.width / mediaSize.height;
         const displayAR = canvasW / canvasH;
@@ -174,9 +184,28 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         params.setFloat('cropOffset', offsetX, offsetY);
         params.setFloat('cropScale', scaleX, scaleY);
 
-        // sampling finer than the media's own pixels adds nothing
-        const mediaPixelsPerPixel = mediaSize.width * scaleX / canvasW;
-        params.setInt('circleN', Math.max(1, Math.round(charW / 5 * Math.min(1, mediaPixelsPerPixel))));
+        // each tap blends 2 x 2 media pixels, so this many cover a whole region
+        shrink = mediaSize.width * scaleX / canvasW;
+        params.setInt('taps', Math.ceil(charW / 2 * shrink / 2), Math.ceil(charH / 3 * shrink / 2));
+    };
+
+    const rebuildGlyphs = () => {
+        if (gridCols === 0) return;
+        charW = 0;
+        setupGrid();
+        setupCrop();
+    };
+
+    // a web font is only used once something asks for it, so draw with the fallback until it arrives
+    const loadFont = async () => {
+        const { fontFamily } = options;
+        const font = `16px ${fontFamily}`;
+        const text = options.chars + options.scatterChars;
+        if (document.fonts.check(font, text)) return;
+        await document.fonts.load(font, text);
+        if (destroyed || options.fontFamily !== fontFamily) return;
+        rebuildGlyphs();
+        if (loaded) schedule();
     };
 
     const applyDeviceSize = (size: DevicePixelSize) => {
@@ -238,15 +267,31 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         return canWatchFrames ? frameReady : video.currentTime !== lastTime;
     };
 
-    const uploadMedia = (source: Media) => {
+    const uploadMedia = (source: Media | VideoFrame) => {
         resources.select('media');
         // chrome only takes its fast video path for texImage2D
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
         frameReady = false;
+        mipsReady = false;
         if (video) lastTime = video.currentTime;
+        // playlist entries can differ in size
+        const { width, height } = getMediaSize();
+        if (width !== croppedFor.width || height !== croppedFor.height) setupCrop();
+    };
+
+    // smaller copies of the media keep video mode smooth when it is shown at a reduced size
+    const updateMips = () => {
+        const wanted = options.videoMode && shrink > MIP_THRESHOLD;
+        if (wanted === usingMips && (!wanted || mipsReady)) return;
+        resources.select('media');
+        if (wanted && !mipsReady) gl.generateMipmap(gl.TEXTURE_2D);
+        mipsReady = wanted;
+        if (wanted !== usingMips) gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, wanted ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+        usingMips = wanted;
     };
 
     const drawFrame = () => {
+        if (gl.isContextLost()) return;
         params.setInt('videoMode', options.videoMode);
         params.setFloat('brightness', options.brightness);
         params.setFloat('saturation', options.saturation);
@@ -254,22 +299,31 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         params.setInt('scatterEffect', options.scatterEnabled);
         params.setInt('spreadEffect', options.spreadEnabled);
         params.setFloat('mouseBrightness', options.mouseBrightness);
+        params.setFloat('shapeContrast', options.shapeContrast);
 
         params.setInt('shapeMatching', options.charMode === 'shape');
         params.setInt('revealType', options.revealEffectFlag);
         params.setFloat('revealProgress', startTime < 0 ? 0 : (performance.now() - startTime) / (options.revealDuration * 1000));
 
         if (video && hasNewFrame()) uploadMedia(video);
+        updateMips();
 
         const mouseRadius = Math.min(canvasW, canvasH) * options.mouseRadius;
         scatterEffects.tick(mouseRadius);
         spreadEffects.tick();
-        trailEffects.write(params.trail, mouseRadius);
-        clickEffects.write(params.ripples, Math.hypot(canvasW, canvasH));
+        params.setInt('trailCount', trailEffects.write(params.trail, mouseRadius));
+        params.setInt('rippleCount', clickEffects.write(params.ripples, Math.hypot(canvasW, canvasH)));
         params.upload();
 
         surface.begin(canvasW, canvasH);
         if (surface.shared) resources.bindAll();
+
+        if (!options.videoMode) {
+            gl.bindFramebuffer(gl.FRAMEBUFFER, resources.regionTarget);
+            gl.viewport(0, 0, gridCols * 2, gridRows * 3);
+            gl.useProgram(resources.programs.regions);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+        }
 
         gl.bindFramebuffer(gl.FRAMEBUFFER, resources.cellTarget);
         gl.viewport(0, 0, gridCols, gridRows);
@@ -292,6 +346,8 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         frameId = 0;
         running = false;
         loaded = false;
+        animation?.destroy();
+        animation = null;
         media = null;
         video = null;
     };
@@ -328,6 +384,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     const start = () => {
         if (running) return;
         running = true;
+        animation?.setPlaying(onScreen);
         if (startTime < 0) startTime = performance.now();
         tick();
     };
@@ -335,12 +392,35 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     const applyPaused = () => {
         if (options.paused) {
             running = false;
+            animation?.setPlaying(false);
             if (owned) video?.pause();
         } else if (loaded) {
-            video?.play();
+            video?.play().catch(() => {}); // rejected when autoplay is blocked or the source changes
             start();
         }
     };
+
+    // a restored context comes back empty
+    const restore = () => {
+        const nextResources = createGLResources(gl);
+        if (!nextResources) return;
+        resources = nextResources;
+        usingMips = false;
+        params = createParams(gl);
+        gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+        if (gridCols === 0) return;
+        charW = gridCols = gridRows = 0;
+        setupGrid();
+        setupCrop();
+        scatterEffects.reset();
+        spreadEffects.reset();
+        if (!loaded || !media) return;
+        uploadMedia(media);
+        drawFrame();
+        wake();
+    };
+
+    loadFont().catch(() => {});
 
     canvas.addEventListener('mousemove', onMouseMove);
     canvas.addEventListener('mouseleave', onMouseLeave);
@@ -356,6 +436,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         onScreen = entries[entries.length - 1].isIntersecting;
         if (onScreen && stale && loaded) schedule();
         if (onScreen) stale = false;
+        animation?.setPlaying(onScreen && running);
     }, { rootMargin: '25%' });
     visibility.observe(container);
 
@@ -365,10 +446,18 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
             if ((Object.keys(next) as (keyof RendererOptions)[]).every(key => prev[key] === next[key])) return;
             options = next;
             // also while media is loading, since attaching at the same size reuses the grid
+            if (next.fontFamily !== prev.fontFamily) rebuildGlyphs();
+            if (next.fontFamily !== prev.fontFamily || next.chars !== prev.chars || next.scatterChars !== prev.scatterChars) {
+                loadFont().catch(() => {});
+            }
             if (gridCols > 0) {
                 if (next.numCols !== prev.numCols) setupGrid();
-                if (next.chars !== prev.chars || next.charMode !== prev.charMode || next.scatterChars !== prev.scatterChars) buildGlyphs();
-                if (next.scatterChars !== prev.scatterChars) scatterEffects.reset();
+                if (next.chars !== prev.chars || next.scatterChars !== prev.scatterChars) buildAtlas();
+                if (next.charMode === 'shape' && (next.chars !== prev.chars || next.charMode !== prev.charMode)) buildShapeVectors();
+                if (next.scatterChars !== prev.scatterChars) {
+                    scatterEffects.reset();
+                    spreadEffects.reset();
+                }
             }
             if (loaded) {
                 if (next.revealEffectFlag !== prev.revealEffectFlag || next.revealDuration !== prev.revealDuration) {
@@ -401,6 +490,12 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
             }
 
             uploadMedia(nextMedia);
+            if (nextMedia instanceof HTMLImageElement) {
+                animation = playAnimatedImage(nextMedia.currentSrc || nextMedia.src, frame => {
+                    uploadMedia(frame);
+                    schedule();
+                });
+            }
             watchFrames();
             // the frame a video stops on can arrive without a frame callback
             video?.addEventListener('pause', onNewFrame);
@@ -415,6 +510,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         detach: releaseMedia,
 
         destroy() {
+            destroyed = true;
             releaseMedia();
             unobserve();
             visibility.disconnect();

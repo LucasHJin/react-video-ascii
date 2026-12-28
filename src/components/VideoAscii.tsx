@@ -15,9 +15,11 @@ function VideoAscii({
         bgOpacityRaw = 0.3,
         revealEffect = false,
         chars = DEFAULT_CHARS,
+        fontFamily = 'monospace',
         mouseEffect = true,
         clickEffect = true,
         charMode = 'shape',
+        shapeContrast = 2,
         className,
         cropFocus = 'center',
         maxDpr,
@@ -33,8 +35,9 @@ function VideoAscii({
     const isImage = src !== undefined && resolveMediaType(src, mediaType) === 'image';
 
     const options: RendererOptions = {
-        ...parseProps(numColsRaw, brightnessRaw, saturationRaw, bgOpacityRaw, mouseEffect, clickEffect, revealEffect, maxDpr),
+        ...parseProps(numColsRaw, brightnessRaw, saturationRaw, bgOpacityRaw, mouseEffect, clickEffect, revealEffect, maxDpr, shapeContrast),
         chars, charMode, videoMode, cropFocus, paused,
+        fontFamily: `${fontFamily}, monospace`,
     };
     const optionsRef = useRef(options);
 
@@ -67,12 +70,17 @@ function VideoAscii({
             rendererRef.current?.attach(media, !external);
         };
 
+        const onCanPlay = () => {
+            if (optionsRef.current.paused) video?.pause();
+            else video?.play().catch(() => {});
+        };
+
         const onEnded = () => {
             if (!video) return;
             currentVidIndex = (currentVidIndex + 1) % sources.length;
             video.src = sources[currentVidIndex];
             video.load();
-            video.addEventListener('canplay', () => video.play(), { once: true });
+            video.addEventListener('canplay', onCanPlay, { once: true });
         };
 
         if (video) {
@@ -98,6 +106,9 @@ function VideoAscii({
         return () => {
             if (video) {
                 video.removeEventListener("loadeddata", onLoaded);
+                video.removeEventListener("canplay", onCanPlay);
+                // set while playing a playlist, and it would win over the next <source>
+                if (!external) video.removeAttribute("src");
                 if (isMultiSource) {
                     video.removeEventListener("ended", onEnded);
                 }

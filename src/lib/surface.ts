@@ -13,18 +13,29 @@ export interface Surface {
 
 const ownCanvases = new WeakSet<HTMLCanvasElement>();
 let ownCount = 0;
-let sharedGL: WebGL2RenderingContext | null = null;
-let sharedCount = 0;
+let shared: { gl: WebGL2RenderingContext, users: number } | null = null;
 
 function loseContext(gl: WebGL2RenderingContext) {
     gl.getExtension('WEBGL_lose_context')?.loseContext();
 }
 
-function createOwnSurface(canvas: HTMLCanvasElement): Surface | null {
+function watchContext(gl: WebGL2RenderingContext, onRestored: () => void) {
+    // browsers only restore a context whose loss event was cancelled
+    const onLost = (e: Event) => e.preventDefault();
+    gl.canvas.addEventListener('webglcontextlost', onLost);
+    gl.canvas.addEventListener('webglcontextrestored', onRestored);
+    return () => {
+        gl.canvas.removeEventListener('webglcontextlost', onLost);
+        gl.canvas.removeEventListener('webglcontextrestored', onRestored);
+    };
+}
+
+function createOwnSurface(canvas: HTMLCanvasElement, onRestored: () => void): Surface | null {
     const gl = canvas.getContext('webgl2', CONTEXT_OPTIONS);
     if (!gl) return null;
     ownCanvases.add(canvas);
     ownCount++;
+    const unwatch = watchContext(gl, onRestored);
 
     return {
         gl,
@@ -33,6 +44,7 @@ function createOwnSurface(canvas: HTMLCanvasElement): Surface | null {
         present() {},
         release() {
             ownCount--;
+            unwatch();
             // react strict mode remounts on the same canvas, so only free contexts of removed ones
             setTimeout(() => {
                 if (!canvas.isConnected) loseContext(gl);
@@ -41,12 +53,18 @@ function createOwnSurface(canvas: HTMLCanvasElement): Surface | null {
     };
 }
 
-function createSharedSurface(canvas: HTMLCanvasElement): Surface | null {
-    sharedGL ??= document.createElement('canvas').getContext('webgl2', CONTEXT_OPTIONS);
+function createSharedSurface(canvas: HTMLCanvasElement, onRestored: () => void): Surface | null {
     const ctx = canvas.getContext('2d', { alpha: false });
-    if (!sharedGL || !ctx) return null;
-    const gl = sharedGL;
-    sharedCount++;
+    if (!ctx) return null;
+    if (!shared || shared.gl.isContextLost()) {
+        const newGL = document.createElement('canvas').getContext('webgl2', CONTEXT_OPTIONS);
+        if (!newGL) return null;
+        shared = { gl: newGL, users: 0 };
+    }
+    const context = shared;
+    const { gl } = context;
+    context.users++;
+    const unwatch = watchContext(gl, onRestored);
 
     return {
         gl,
@@ -59,15 +77,16 @@ function createSharedSurface(canvas: HTMLCanvasElement): Surface | null {
             ctx.drawImage(gl.canvas, 0, gl.canvas.height - height, width, height, 0, 0, width, height);
         },
         release() {
-            if (--sharedCount > 0) return;
+            unwatch();
+            if (--context.users > 0) return;
             loseContext(gl);
-            sharedGL = null;
+            if (shared === context) shared = null;
         },
     };
 }
 
-export function createSurface(canvas: HTMLCanvasElement): Surface | null {
+export function createSurface(canvas: HTMLCanvasElement, onRestored: () => void): Surface | null {
     const own = ownCanvases.has(canvas) || ownCount < MAX_OWN_CONTEXTS;
     // a canvas that was shared before can't switch to webgl
-    return (own ? createOwnSurface(canvas) : null) ?? createSharedSurface(canvas);
+    return (own ? createOwnSurface(canvas, onRestored) : null) ?? createSharedSurface(canvas, onRestored);
 }

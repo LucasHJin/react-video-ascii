@@ -1,5 +1,5 @@
-export const MAX_TRAIL = 30;
-export const MAX_RIPPLES = 10;
+export const MAX_TRAIL = 120;
+export const MAX_RIPPLES = 30;
 
 // offsets in 4-byte units, keep in sync with shaders/params.glsl
 const OFFSETS = {
@@ -15,14 +15,17 @@ const OFFSETS = {
     revealProgress: 15,
     revealType: 16,
     numChars: 17,
-    circleN: 18,
-    shapeMatching: 19,
-    videoMode: 20,
-    scatterEffect: 21,
-    spreadEffect: 22,
-    mouseBrightness: 23,
-    trail: 24,
-    ripples: 24 + MAX_TRAIL * 4,
+    taps: 18,
+    shapeMatching: 20,
+    videoMode: 21,
+    scatterEffect: 22,
+    spreadEffect: 23,
+    mouseBrightness: 24,
+    shapeContrast: 25,
+    trailCount: 26,
+    rippleCount: 27,
+    trail: 28,
+    ripples: 28 + MAX_TRAIL * 4,
 };
 const SIZE = OFFSETS.ripples + MAX_RIPPLES * 4;
 

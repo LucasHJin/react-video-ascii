@@ -23,11 +23,10 @@ export function createClickEffect(getOptions: () => ParsedProps, getPixelScale: 
             ripples.length = 0;
         },
 
-        // writes [x, y, radius, brightness] per ripple
-        write(out: Float32Array, maxDist: number) {
-            out.fill(0);
+        // writes [x, y, radius, brightness] per ripple and returns the count
+        write(out: Float32Array, maxDist: number): number {
             const { clickEnabled, clickSpeed, clickBrightness } = getOptions();
-            if (!clickEnabled) return;
+            if (!clickEnabled) return 0;
             const now = performance.now();
             const speedPx = clickSpeed * getPixelScale();
             while (ripples.length > 0 && (now - ripples[0].t) * speedPx >= maxDist) {
@@ -40,6 +39,7 @@ export function createClickEffect(getOptions: () => ParsedProps, getPixelScale: 
                 out[i * 4 + 2] = radius;
                 out[i * 4 + 3] = 1.0 + (clickBrightness - 1.0) * (1 - (radius / maxDist) ** 2);
             });
+            return ripples.length;
         },
     };
 }
