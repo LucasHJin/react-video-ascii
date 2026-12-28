@@ -27,7 +27,9 @@
   "scripts": {
     "build": "tsc -b && vite build",
     "dev": "vite build --watch",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "bench": "node bench/speed.mjs",
+    "bench:visual": "node bench/visual.mjs"
   },
   "peerDependencies": {
     "react": ">=18",
