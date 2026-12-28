@@ -54,7 +54,7 @@ uint matchShape(vec2 cell) {
         float total = 0.0;
         float count = 0.0;
         for (int dx = -u_circleN; dx <= u_circleN; dx++) {
-            int extent = int(sqrt(float(u_circleN * u_circleN - dx * dx)));
+            int extent = int(sqrt(float(u_circleN * u_circleN - dx * dx)) + 0.001);
             for (int dy = -extent; dy <= extent; dy++) {
                 total += dot(texture(u_media, centerUV + vec2(dx, dy) * stepUV).rgb, LUMA);
                 count++;
