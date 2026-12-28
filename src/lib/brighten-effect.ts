@@ -25,11 +25,10 @@ export function createMouseTrail(getOptions: () => ParsedProps) {
             trail.length = 0;
         },
 
-        // writes [x, y, radius, _] per point
-        write(out: Float32Array, maxRadius: number) {
-            out.fill(0);
+        // writes [x, y, radius, _] per point and returns the count
+        write(out: Float32Array, maxRadius: number): number {
             const { brightenEnabled, duration, trailDecay } = getOptions();
-            if (!brightenEnabled) return;
+            if (!brightenEnabled) return 0;
             trim();
             const now = performance.now();
             trail.forEach(({ x, y, t }, i) => {
@@ -38,6 +37,7 @@ export function createMouseTrail(getOptions: () => ParsedProps) {
                 out[i * 4 + 1] = y;
                 out[i * 4 + 2] = maxRadius * life ** trailDecay;
             });
+            return trail.length;
         },
     };
 }

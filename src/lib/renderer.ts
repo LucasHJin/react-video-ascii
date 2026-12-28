@@ -268,8 +268,8 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         const mouseRadius = Math.min(canvasW, canvasH) * options.mouseRadius;
         scatterEffects.tick(mouseRadius);
         spreadEffects.tick();
-        trailEffects.write(params.trail, mouseRadius);
-        clickEffects.write(params.ripples, Math.hypot(canvasW, canvasH));
+        params.setInt('trailCount', trailEffects.write(params.trail, mouseRadius));
+        params.setInt('rippleCount', clickEffects.write(params.ripples, Math.hypot(canvasW, canvasH)));
         params.upload();
 
         surface.begin(canvasW, canvasH);

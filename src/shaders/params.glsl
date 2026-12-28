@@ -1,6 +1,6 @@
 // keep in sync with lib/params.ts
-#define MAX_TRAIL 30
-#define MAX_RIPPLES 10
+#define MAX_TRAIL 120
+#define MAX_RIPPLES 30
 
 layout(std140) uniform Params {
     ivec2 u_resolution;
@@ -22,6 +22,8 @@ layout(std140) uniform Params {
     bool u_spreadEffect;
     float u_mouseBrightness;
     float u_shapeContrast;
+    int u_trailCount;
+    int u_rippleCount;
     vec4 u_trail[MAX_TRAIL]; // xy, radius
     vec4 u_ripples[MAX_RIPPLES]; // xy, radius, brightness
 };

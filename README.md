@@ -83,7 +83,7 @@ const [video, setVideo] = useState<HTMLVideoElement | null>(null);
 | `mediaType` | `'auto' \| 'video' \| 'image'` | `'auto'` | — | How to load `src`. `auto` treats common image extensions as images and everything else as video. |
 | `media` | `HTMLVideoElement \| HTMLImageElement \| null` | — | — | A loaded element to sample instead of `src`. Pass `null` while it isn't ready. |
 | `videoMode` | `boolean` | `false` | — | Show original video/image colors instead of ASCII. |
-| `numColsRaw` | `number` | `250` | `20–350` | Number of character columns. |
+| `numColsRaw` | `number` | `250` | `20–1000` | Number of character columns. |
 | `brightnessRaw` | `number` | `1.0` | `0.0–2.0` | Brightness multiplier. |
 | `saturationRaw` | `number` | `1.0` | `0.0–2.0` | Saturation multiplier. |
 | `bgOpacityRaw` | `number` | `0.3` | `0.0–1.0` | Background opacity. |
@@ -109,7 +109,7 @@ Passed to `mouseEffect`. All fields optional.
 | `style` | `'brighten' \| 'scatter'` | `'brighten'` | — | `brighten` highlights chars; `scatter` replaces them. |
 | `radius` | `number` | `0.08` / `0.05` | `0.03–0.2` | Effect radius as a fraction of the smaller canvas dimension. |
 | `duration` | `number` | `1.0` | `0.1–4` | Seconds the effect lingers after the cursor leaves. |
-| `trailLen` | `number` | `15` | `0–30` | *(brighten)* Trail positions tracked. |
+| `trailLen` | `number` | `15` | `0–120` | *(brighten)* Trail positions tracked. |
 | `trailDecay` | `number` | `10` | `1–15` | *(brighten)* How fast older trail positions fade. |
 | `brightness` | `number` | `2.0` | `0.2–5.0` | *(brighten)* Brightness boost at the cursor. |
 | `scatterChars` | `string` | `'->o'` | — | *(scatter)* Chars substituted near the cursor. |

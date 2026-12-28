@@ -70,13 +70,13 @@ uint effectGlyph(ivec2 cell) {
 
 float effectLight(vec2 center) {
     float light = 1.0;
-    for (int i = 0; i < MAX_TRAIL; i++) {
+    for (int i = 0; i < u_trailCount; i++) {
         if (distance(center, u_trail[i].xy) < u_trail[i].z) {
             light = u_mouseBrightness;
             break;
         }
     }
-    for (int i = 0; i < MAX_RIPPLES; i++) {
+    for (int i = 0; i < u_rippleCount; i++) {
         vec4 ripple = u_ripples[i];
         if (ripple.w > 1.0 && distance(center, ripple.xy) < ripple.z) light *= ripple.w;
     }

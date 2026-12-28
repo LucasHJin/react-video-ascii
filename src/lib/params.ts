@@ -1,5 +1,5 @@
-export const MAX_TRAIL = 30;
-export const MAX_RIPPLES = 10;
+export const MAX_TRAIL = 120;
+export const MAX_RIPPLES = 30;
 
 // offsets in 4-byte units, keep in sync with shaders/params.glsl
 const OFFSETS = {
@@ -22,6 +22,8 @@ const OFFSETS = {
     spreadEffect: 23,
     mouseBrightness: 24,
     shapeContrast: 25,
+    trailCount: 26,
+    rippleCount: 27,
     trail: 28,
     ripples: 28 + MAX_TRAIL * 4,
 };
