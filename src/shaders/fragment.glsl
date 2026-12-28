@@ -3,49 +3,14 @@
 precision highp float;
 precision highp usampler2D;
 
-// flags
-uniform int u_revealEffectFlag;
-uniform bool u_videoMode;
-
-// effects
-uniform float u_revealProgress;
-uniform float u_brightness;
-uniform float u_saturation;
-uniform float u_bgOpacity;
-
-uniform bool u_mouseEffect;
-#define MOUSE_TRAIL_LEN 30 // note -> need this value to be a compile time constant (set to max of 30)
-uniform vec2 u_mousePositions[MOUSE_TRAIL_LEN];
-uniform float u_mouseLifeFracs[MOUSE_TRAIL_LEN]; // radius of trail + determines if expired (0)
-uniform float u_mouseRadius;
-uniform float u_mouseBrightness;
-
-uniform bool u_clickEffect;
-#define MAX_RIPPLES 10
-uniform vec2 u_ripplePositions[MAX_RIPPLES];
-uniform float u_rippleRadii[MAX_RIPPLES]; // current disc radius in pixels
-uniform float u_rippleBrightnesses[MAX_RIPPLES]; // applied brightness per ripple
-
-uniform bool u_scatterEffect;
-uniform usampler2D u_scatterStateTexture; // gridCols x gridRows, R8UI: 0=inactive, otherwise (charIdx + 1)
-uniform sampler2D u_scatterAtlas;          // wide atlas of u_scatterNumChars glyphs
-uniform float u_scatterNumChars;
-
-uniform bool u_spreadEffect;
-uniform usampler2D u_spreadStateTexture;
-
-uniform bool u_shapeMatching;
+#include params.glsl;
 
 uniform sampler2D u_texture;
 uniform sampler2D u_atlas;
+uniform sampler2D u_scatterAtlas;
 uniform usampler2D u_fboTexture;
-uniform vec2 u_resolution;
-uniform vec2 u_cellsize;
-uniform float u_numChars;
-uniform vec2 u_gridSize;
-uniform vec2 u_cropOffset;
-uniform vec2 u_cropScale;
-uniform vec2 u_gridOffset;
+uniform usampler2D u_scatterStateTexture; // 0 = inactive, otherwise (charIdx + 1)
+uniform usampler2D u_spreadStateTexture;
 
 out vec4 fragColor;
 
@@ -79,27 +44,31 @@ vec3 hsl2rgb(vec3 c) {
 }
 
 void main() {
-    vec2 fragCoord = vec2(gl_FragCoord.x, u_resolution.y - gl_FragCoord.y); // flip y coords
-    vec2 gridCoord = fragCoord - u_gridOffset;
-    vec2 cellCoordF = floor(gridCoord / u_cellsize);
-    bool inGrid = all(greaterThanEqual(cellCoordF, vec2(0.0))) && all(lessThan(cellCoordF, u_gridSize));
-    vec2 cellCoord = clamp(cellCoordF, vec2(0.0), u_gridSize - 1.0);
+    vec2 resolution = vec2(u_resolution);
+    vec2 cellSize = vec2(u_cellSize);
+    vec2 gridSize = vec2(u_gridSize);
+    vec2 gridOffset = vec2(u_gridOffset);
+    vec2 fragCoord = vec2(gl_FragCoord.x, resolution.y - gl_FragCoord.y); // flip y coords
+    vec2 gridCoord = fragCoord - gridOffset;
+    vec2 cellCoordF = floor(gridCoord / cellSize);
+    bool inGrid = all(greaterThanEqual(cellCoordF, vec2(0.0))) && all(lessThan(cellCoordF, gridSize));
+    vec2 cellCoord = clamp(cellCoordF, vec2(0.0), gridSize - 1.0);
 
-    if (u_revealEffectFlag == 1) {
+    if (u_revealType == 1) {
         // reveal effect -> show what should be revealed, make rest black
-        float revealThreshold = (cellCoord.x + cellCoord.y) / (u_gridSize.x + u_gridSize.y - 2.0);
+        float revealThreshold = (cellCoord.x + cellCoord.y) / (gridSize.x + gridSize.y - 2.0);
         if (revealThreshold > u_revealProgress) {
             fragColor = vec4(0.0, 0.0, 0.0, 1.0);
             return;
         }
-    } else if (u_revealEffectFlag == 2) {
-        float dist = length(cellCoord / u_gridSize - vec2(0.5));
+    } else if (u_revealType == 2) {
+        float dist = length(cellCoord / gridSize - vec2(0.5));
         float revealThreshold = dist / 0.7071; // sqrt of 0.5
         if (revealThreshold > u_revealProgress) {
             fragColor = vec4(0.0, 0.0, 0.0, 1.0);
             return;
         }
-    } else if (u_revealEffectFlag == 3) {
+    } else if (u_revealType == 3) {
         float revealThreshold = hash(cellCoord);
         if (revealThreshold > u_revealProgress) {
             fragColor = vec4(0.0, 0.0, 0.0, 1.0);
@@ -107,9 +76,9 @@ void main() {
         }
     }
 
-    vec2 cellCenter = u_gridOffset + (cellCoord + 0.5) * u_cellsize; // figure out center pixel of cell
+    vec2 cellCenter = gridOffset + (cellCoord + 0.5) * cellSize; // figure out center pixel of cell
     // sample per pixel vs per cell center (video vs ascii), then remap into cropped video region
-    vec2 rawUV = u_videoMode ? (fragCoord / u_resolution) : (cellCenter / u_resolution);
+    vec2 rawUV = u_videoMode ? (fragCoord / resolution) : (cellCenter / resolution);
     vec2 sampleUV = u_cropOffset + rawUV * u_cropScale;
 
     vec3 cellColor = texture(u_texture, sampleUV).rgb;
@@ -119,7 +88,7 @@ void main() {
     hsl.y = clamp(hsl.y * u_saturation, 0.0, 1.0);
     cellColor = hsl2rgb(hsl);
 
-    vec2 withinCellPos = fract(gridCoord / u_cellsize);
+    vec2 withinCellPos = fract(gridCoord / cellSize);
 
     // ascii char lookup
     float glyphMask = 0.0;
@@ -128,9 +97,9 @@ void main() {
         if (u_shapeMatching) {
             charInd = texelFetch(u_fboTexture, ivec2(cellCoord), 0).r;
         } else {
-            charInd = uint(floor(luminosity * (u_numChars - 1.0)));
+            charInd = uint(floor(luminosity * (float(u_numChars) - 1.0)));
         }
-        float atlasU = (float(charInd) + withinCellPos.x) / u_numChars;
+        float atlasU = (float(charInd) + withinCellPos.x) / float(u_numChars);
         float atlasV = withinCellPos.y;
         glyphMask = texture(u_atlas, vec2(atlasU, atlasV)).r;
     }
@@ -143,7 +112,7 @@ void main() {
         uint state = texelFetch(u_scatterStateTexture, ivec2(cellCoord), 0).r;
         if (state > 0u) {
             int idx = int(state) - 1;
-            float su = (float(idx) + withinCellPos.x) / u_scatterNumChars;
+            float su = (float(idx) + withinCellPos.x) / float(u_numScatterChars);
             float mask = texture(u_scatterAtlas, vec2(su, withinCellPos.y)).r;
             // video mode -> scatter chars composites over video pixel 
             vec3 scatterBg = u_videoMode ? cellColor : bgColor;
@@ -156,7 +125,7 @@ void main() {
         uint state = texelFetch(u_spreadStateTexture, ivec2(cellCoord), 0).r;
         if (state > 0u) {
             int idx = int(state) - 1;
-            float su = (float(idx) + withinCellPos.x) / u_scatterNumChars;
+            float su = (float(idx) + withinCellPos.x) / float(u_numScatterChars);
             float mask = texture(u_scatterAtlas, vec2(su, withinCellPos.y)).r;
             vec3 scatterBg = u_videoMode ? cellColor : bgColor;
             scatterColor = mix(scatterBg, vec3(1.0), mask);
@@ -170,14 +139,10 @@ void main() {
     } else {
         finalColor = u_videoMode ? cellColor : mix(bgColor, cellColor, glyphMask);
 
-        if (u_mouseEffect) {
+        {
             bool inside = false;
-            for (int i = 0; i < MOUSE_TRAIL_LEN; i++) {
-                if (u_mouseLifeFracs[i] <= 0.0) {
-                    continue;
-                }
-                float r = u_mouseRadius * u_mouseLifeFracs[i];
-                if (distance(cellCenter, u_mousePositions[i]) < r) {
+            for (int i = 0; i < MAX_TRAIL; i++) {
+                if (distance(cellCenter, u_trail[i].xy) < u_trail[i].z) {
                     inside = true;
                     break;
                 }
@@ -187,14 +152,12 @@ void main() {
             }
         }
 
-        if (u_clickEffect) {
+        {
             float boost = 1.0;
             for (int i = 0; i < MAX_RIPPLES; i++) {
-                if (u_rippleBrightnesses[i] <= 1.0) {
-                    continue;
-                }
-                if (distance(cellCenter, u_ripplePositions[i]) < u_rippleRadii[i]) {
-                    boost *= u_rippleBrightnesses[i];
+                vec4 ripple = u_ripples[i];
+                if (ripple.w > 1.0 && distance(cellCenter, ripple.xy) < ripple.z) {
+                    boost *= ripple.w;
                 }
             }
             if (boost > 1.0) {

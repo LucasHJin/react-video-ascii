@@ -3,16 +3,10 @@
 precision highp float;
 precision highp usampler2D;
 
+#include params.glsl;
+
 uniform sampler2D u_texture;
-uniform vec2 u_resolution;
-uniform vec2 u_cellsize;
-uniform int u_circleN;
 uniform sampler2D u_charVectors;
-uniform int u_numCharsInt;
-uniform float u_shapeExponent;
-uniform vec2 u_cropOffset;
-uniform vec2 u_cropScale;
-uniform vec2 u_gridOffset;
 
 out uvec4 fragCharInd;
 
@@ -26,12 +20,12 @@ void main() {
         vec2(0.25, 0.50), vec2(0.75, 0.50),
         vec2(0.25, 0.75), vec2(0.75, 0.75)
     );
-    vec2 radiusUV = vec2(u_cellsize.x / 5.0) / u_resolution * u_cropScale; // remaps from [0, 1] to relevant sub-rectangle of video texture
+    vec2 radiusUV = vec2(float(u_cellSize.x) / 5.0) / vec2(u_resolution) * u_cropScale; // remaps from [0, 1] to relevant sub-rectangle of video texture
 
     float sv[6];
     for (int ci = 0; ci < 6; ci++) {
         // normalized coordinates for circle center over full video texture
-        vec2 centerUV = u_cropOffset + (u_gridOffset + (vec2(cellCoord) + CIRCLES[ci]) * u_cellsize) / u_resolution * u_cropScale;
+        vec2 centerUV = u_cropOffset + (vec2(u_gridOffset) + (vec2(cellCoord) + CIRCLES[ci]) * vec2(u_cellSize)) / vec2(u_resolution) * u_cropScale;
         float total = 0.0;
         int count = 0;
         for (int dx = -u_circleN; dx <= u_circleN; dx++) {
@@ -51,13 +45,13 @@ void main() {
     float maxVal = 0.0;
     for (int d = 0; d < 6; d++) maxVal = max(maxVal, sv[d]);
     if (maxVal > 0.0) {
-        for (int d = 0; d < 6; d++) sv[d] = pow(sv[d] / maxVal, u_shapeExponent) * maxVal;
+        for (int d = 0; d < 6; d++) sv[d] = pow(sv[d] / maxVal, 2.0) * maxVal;
     }
 
     // find best matching character vector
     uint bestChar = 0u;
     float bestDist = 1e10;
-    for (int i = 0; i < u_numCharsInt; i++) {
+    for (int i = 0; i < u_numChars; i++) {
         vec4 r0 = texelFetch(u_charVectors, ivec2(i, 0), 0);
         vec4 r1 = texelFetch(u_charVectors, ivec2(i, 1), 0);
         float dist = 0.0;

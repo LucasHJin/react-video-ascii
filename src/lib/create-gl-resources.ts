@@ -19,42 +19,6 @@ export interface GLResources {
     scatterAtlasTexture: WebGLTexture;
     scatterStateTexture: WebGLTexture;
     spreadStateTexture: WebGLTexture;
-    // pass1 uniform locations
-    p1ResLoc: WebGLUniformLocation | null;
-    p1CellsizeLoc: WebGLUniformLocation | null;
-    p1CircleNLoc: WebGLUniformLocation | null;
-    p1NumCharsLoc: WebGLUniformLocation | null;
-    p1ExponentLoc: WebGLUniformLocation | null;
-    p1CropOffsetLoc: WebGLUniformLocation | null;
-    p1CropScaleLoc: WebGLUniformLocation | null;
-    p1GridOffsetLoc: WebGLUniformLocation | null;
-    // pass2 uniform locations
-    revealEffectFlagLoc: WebGLUniformLocation | null;
-    mouseEffectFlagLoc: WebGLUniformLocation | null;
-    clickEffectFlagLoc: WebGLUniformLocation | null;
-    shapeMatchingLoc: WebGLUniformLocation | null;
-    revealProgressLoc: WebGLUniformLocation | null;
-    brightnessLoc: WebGLUniformLocation | null;
-    saturationLoc: WebGLUniformLocation | null;
-    bgOpacityLoc: WebGLUniformLocation | null;
-    mouseBrightnessLoc: WebGLUniformLocation | null;
-    mousePositionsLoc: WebGLUniformLocation | null;
-    mouseLifeFracsLoc: WebGLUniformLocation | null;
-    mouseRadiusLoc: WebGLUniformLocation | null;
-    ripplePositionsLoc: WebGLUniformLocation | null;
-    rippleRadiiLoc: WebGLUniformLocation | null;
-    rippleBrightnessesLoc: WebGLUniformLocation | null;
-    scatterEffectFlagLoc: WebGLUniformLocation | null;
-    scatterNumCharsLoc: WebGLUniformLocation | null;
-    spreadEffectFlagLoc: WebGLUniformLocation | null;
-    videoModeLoc: WebGLUniformLocation | null;
-    resLoc: WebGLUniformLocation | null;
-    sizeLoc: WebGLUniformLocation | null;
-    numLoc: WebGLUniformLocation | null;
-    gridSizeLoc: WebGLUniformLocation | null;
-    cropOffsetLoc: WebGLUniformLocation | null;
-    cropScaleLoc: WebGLUniformLocation | null;
-    gridOffsetLoc: WebGLUniformLocation | null;
 }
 
 export function createGLResources(gl: WebGL2RenderingContext): GLResources | null {
@@ -122,15 +86,6 @@ export function createGLResources(gl: WebGL2RenderingContext): GLResources | nul
     gl.useProgram(pass1Program);
     gl.uniform1i(gl.getUniformLocation(pass1Program, "u_texture"), 0);
     gl.uniform1i(gl.getUniformLocation(pass1Program, "u_charVectors"), 2);
-    const p1ResLoc = gl.getUniformLocation(pass1Program, "u_resolution");
-    const p1CellsizeLoc = gl.getUniformLocation(pass1Program, "u_cellsize");
-    const p1CircleNLoc = gl.getUniformLocation(pass1Program, "u_circleN");
-    const p1NumCharsLoc = gl.getUniformLocation(pass1Program, "u_numCharsInt");
-    const p1ExponentLoc = gl.getUniformLocation(pass1Program, "u_shapeExponent");
-    // for resizing
-    const p1CropOffsetLoc = gl.getUniformLocation(pass1Program, "u_cropOffset");
-    const p1CropScaleLoc = gl.getUniformLocation(pass1Program, "u_cropScale");
-    const p1GridOffsetLoc = gl.getUniformLocation(pass1Program, "u_gridOffset");
 
     // FBO texture (each byte stores one character index)
     const fboTexture = gl.createTexture()!;
@@ -169,40 +124,13 @@ export function createGLResources(gl: WebGL2RenderingContext): GLResources | nul
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
 
-    // pass2 uniform locations
+    // pass2 samplers
     gl.useProgram(program);
     gl.uniform1i(gl.getUniformLocation(program, "u_fboTexture"), 3);
     gl.uniform1i(gl.getUniformLocation(program, "u_scatterAtlas"), 4);
     gl.uniform1i(gl.getUniformLocation(program, "u_scatterStateTexture"), 5);
     gl.uniform1i(gl.getUniformLocation(program, "u_spreadStateTexture"), 6);
 
-    // effects
-    const revealEffectFlagLoc = gl.getUniformLocation(program, "u_revealEffectFlag");
-    const mouseEffectFlagLoc = gl.getUniformLocation(program, "u_mouseEffect");
-    const clickEffectFlagLoc = gl.getUniformLocation(program, "u_clickEffect");
-    const shapeMatchingLoc = gl.getUniformLocation(program, "u_shapeMatching");
-    const revealProgressLoc = gl.getUniformLocation(program, "u_revealProgress");
-    const brightnessLoc = gl.getUniformLocation(program, "u_brightness");
-    const saturationLoc = gl.getUniformLocation(program, "u_saturation");
-    const bgOpacityLoc = gl.getUniformLocation(program, "u_bgOpacity");
-    const mouseBrightnessLoc = gl.getUniformLocation(program, "u_mouseBrightness");
-    const mousePositionsLoc = gl.getUniformLocation(program, "u_mousePositions");
-    const mouseLifeFracsLoc = gl.getUniformLocation(program, "u_mouseLifeFracs");
-    const mouseRadiusLoc = gl.getUniformLocation(program, "u_mouseRadius");
-    const ripplePositionsLoc = gl.getUniformLocation(program, "u_ripplePositions");
-    const rippleRadiiLoc = gl.getUniformLocation(program, "u_rippleRadii");
-    const rippleBrightnessesLoc = gl.getUniformLocation(program, "u_rippleBrightnesses");
-    const scatterEffectFlagLoc = gl.getUniformLocation(program, "u_scatterEffect");
-    const scatterNumCharsLoc = gl.getUniformLocation(program, "u_scatterNumChars");
-    const spreadEffectFlagLoc = gl.getUniformLocation(program, "u_spreadEffect");
-    const videoModeLoc = gl.getUniformLocation(program, "u_videoMode");
-    const resLoc = gl.getUniformLocation(program, "u_resolution");
-    const sizeLoc = gl.getUniformLocation(program, "u_cellsize");
-    const numLoc = gl.getUniformLocation(program, "u_numChars");
-    const gridSizeLoc = gl.getUniformLocation(program, "u_gridSize");
-    const cropOffsetLoc = gl.getUniformLocation(program, "u_cropOffset");
-    const cropScaleLoc = gl.getUniformLocation(program, "u_cropScale");
-    const gridOffsetLoc = gl.getUniformLocation(program, "u_gridOffset");
 
     return {
         program, pass1Program,
@@ -210,12 +138,5 @@ export function createGLResources(gl: WebGL2RenderingContext): GLResources | nul
         vertShader, fragShader, pass1FragShader,
         texture, atlasTexture, charVectorsTexture, fboTexture, fbo,
         scatterAtlasTexture, scatterStateTexture, spreadStateTexture,
-        p1ResLoc, p1CellsizeLoc, p1CircleNLoc, p1NumCharsLoc, p1ExponentLoc, p1CropOffsetLoc, p1CropScaleLoc, p1GridOffsetLoc,
-        revealEffectFlagLoc, mouseEffectFlagLoc, clickEffectFlagLoc,
-        shapeMatchingLoc, revealProgressLoc, brightnessLoc, saturationLoc, bgOpacityLoc,
-        mouseBrightnessLoc, mousePositionsLoc, mouseLifeFracsLoc, mouseRadiusLoc,
-        ripplePositionsLoc, rippleRadiiLoc, rippleBrightnessesLoc,
-        scatterEffectFlagLoc, scatterNumCharsLoc, spreadEffectFlagLoc, videoModeLoc,
-        resLoc, sizeLoc, numLoc, gridSizeLoc, cropOffsetLoc, cropScaleLoc, gridOffsetLoc,
     };
 }

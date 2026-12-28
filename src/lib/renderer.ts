@@ -1,6 +1,7 @@
 import { computeShapeVectors } from './ascii-utils';
 import type { ParsedProps } from './ascii-props';
 import { createGLResources } from './create-gl-resources';
+import { createParams } from './params';
 import { createScatterEffect } from './scatter-effect';
 import { createMouseTrail } from './brighten-effect';
 import { createClickEffect } from './click-effect';
@@ -39,6 +40,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     const { program, pass1Program } = resources;
     const { chars, charMode, revealEffectFlag, revealEnabled, revealDuration } = initial;
 
+    const params = createParams(gl);
     let options = initial;
     let media: Media | null = null;
     let video: HTMLVideoElement | null = null;
@@ -63,9 +65,8 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     let lastTime = -1;
     let startTime = -1;
 
-    gl.uniform1i(resources.shapeMatchingLoc, charMode === 'shape' ? 1 : 0);
-    gl.uniform1i(resources.revealEffectFlagLoc, revealEffectFlag);
-    gl.uniform1f(resources.revealProgressLoc, 0.0);
+    params.setInt('shapeMatching', charMode === 'shape');
+    params.setInt('revealType', revealEffectFlag);
 
     const getOptions = () => options;
     const scatterEffects = createScatterEffect(getOptions);
@@ -99,7 +100,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         gl.activeTexture(gl.TEXTURE4);
         gl.bindTexture(gl.TEXTURE_2D, resources.scatterAtlasTexture);
         drawAtlas(options.scatterChars);
-        gl.uniform1f(resources.scatterNumCharsLoc, options.scatterChars.length);
+        params.setInt('numScatterChars', options.scatterChars.length);
         scatterEffects.reset(gl);
     };
 
@@ -116,12 +117,12 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         gridOffsetY = Math.floor((canvasH - gridRows * charH) / 2);
 
         gl.viewport(0, 0, canvasW, canvasH);
-        gl.useProgram(pass1Program);
-        gl.uniform2f(resources.p1ResLoc, canvasW, canvasH);
-        gl.uniform2f(resources.p1GridOffsetLoc, gridOffsetX, gridOffsetY);
-        gl.useProgram(program);
-        gl.uniform2f(resources.resLoc, canvasW, canvasH);
-        gl.uniform2f(resources.gridOffsetLoc, gridOffsetX, gridOffsetY);
+        params.setInt('resolution', canvasW, canvasH);
+        params.setInt('cellSize', charW, charH);
+        params.setInt('gridSize', gridCols, gridRows);
+        params.setInt('gridOffset', gridOffsetX, gridOffsetY);
+        params.setInt('circleN', Math.max(1, Math.round(charW / 5)));
+        params.setInt('numChars', chars.length);
 
         scatterEffects.setup(gl, gridCols, gridRows, charW, charH, gridOffsetX, gridOffsetY, resources.scatterStateTexture);
         spreadEffects.setup(gl, gridCols, gridRows, charW, charH, gridOffsetX, gridOffsetY, resources.spreadStateTexture);
@@ -145,22 +146,11 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
             gl.bindFramebuffer(gl.FRAMEBUFFER, resources.fbo);
             gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, resources.fboTexture, 0);
             gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-
-            gl.useProgram(pass1Program);
-            gl.uniform2f(resources.p1CellsizeLoc, charW, charH);
-            gl.uniform1i(resources.p1CircleNLoc, Math.max(1, Math.round(charW / 5)));
-            gl.uniform1i(resources.p1NumCharsLoc, numChars);
-            gl.uniform1f(resources.p1ExponentLoc, 2.0);
-            gl.useProgram(program);
         }
-
-        gl.uniform2f(resources.gridSizeLoc, gridCols, gridRows);
 
         gl.activeTexture(gl.TEXTURE1);
         gl.bindTexture(gl.TEXTURE_2D, resources.atlasTexture);
         drawAtlas(chars);
-        gl.uniform1f(resources.numLoc, chars.length);
-        gl.uniform2f(resources.sizeLoc, charW, charH);
 
         buildScatterAtlas();
     };
@@ -182,12 +172,8 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
             const focusCenter = options.cropFocus === 'left' ? 0.25 : options.cropFocus === 'right' ? 0.75 : 0.5;
             offsetX = Math.max(0, Math.min(1 - scaleX, focusCenter - scaleX / 2));
         }
-        gl.uniform2f(resources.cropOffsetLoc, offsetX, offsetY);
-        gl.uniform2f(resources.cropScaleLoc, scaleX, scaleY);
-        gl.useProgram(pass1Program);
-        gl.uniform2f(resources.p1CropOffsetLoc, offsetX, offsetY);
-        gl.uniform2f(resources.p1CropScaleLoc, scaleX, scaleY);
-        gl.useProgram(program);
+        params.setFloat('cropOffset', offsetX, offsetY);
+        params.setFloat('cropScale', scaleX, scaleY);
     };
 
     const applyDeviceSize = (size: DevicePixelSize) => {
@@ -255,28 +241,26 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     };
 
     const drawFrame = () => {
-        gl.uniform1i(resources.videoModeLoc, options.videoMode ? 1 : 0);
-        gl.uniform1f(resources.brightnessLoc, options.brightness);
-        gl.uniform1f(resources.saturationLoc, options.saturation);
-        gl.uniform1f(resources.bgOpacityLoc, options.bgOpacity);
-        gl.uniform1i(resources.mouseEffectFlagLoc, options.brightenEnabled ? 1 : 0);
-        gl.uniform1i(resources.scatterEffectFlagLoc, options.scatterEnabled ? 1 : 0);
-        gl.uniform1i(resources.clickEffectFlagLoc, options.clickEnabled ? 1 : 0);
-        gl.uniform1i(resources.spreadEffectFlagLoc, options.spreadEnabled ? 1 : 0);
-        gl.uniform1f(resources.mouseBrightnessLoc, options.mouseBrightness);
-        gl.uniform1f(resources.mouseRadiusLoc, Math.min(canvasW, canvasH) * options.mouseRadius);
+        params.setInt('videoMode', options.videoMode);
+        params.setFloat('brightness', options.brightness);
+        params.setFloat('saturation', options.saturation);
+        params.setFloat('bgOpacity', options.bgOpacity);
+        params.setInt('scatterEffect', options.scatterEnabled);
+        params.setInt('spreadEffect', options.spreadEnabled);
+        params.setFloat('mouseBrightness', options.mouseBrightness);
 
         if (revealEnabled) {
             const progress = startTime < 0 ? 0.0 : Math.min(1.0, (performance.now() - startTime) / (revealDuration * 1000));
-            gl.uniform1f(resources.revealProgressLoc, progress);
+            params.setFloat('revealProgress', progress);
         }
 
         if (video && hasNewFrame()) uploadMedia(video);
 
-        trailEffects.tick(gl, resources.mousePositionsLoc, resources.mouseLifeFracsLoc);
         scatterEffects.tick(gl, canvas);
-        clickEffects.tick(gl, canvas, resources.ripplePositionsLoc, resources.rippleRadiiLoc, resources.rippleBrightnessesLoc);
         spreadEffects.tick(gl);
+        trailEffects.write(params.trail, Math.min(canvasW, canvasH) * options.mouseRadius);
+        clickEffects.write(params.ripples, Math.hypot(canvasW, canvasH));
+        params.upload();
 
         if (charMode === 'shape') {
             gl.bindFramebuffer(gl.FRAMEBUFFER, resources.fbo);
@@ -424,6 +408,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
             gl.deleteTexture(resources.charVectorsTexture);
             gl.deleteTexture(resources.fboTexture);
             gl.deleteFramebuffer(resources.fbo);
+            params.destroy();
             gl.deleteBuffer(resources.buffer);
             gl.deleteShader(resources.vertShader);
             gl.deleteShader(resources.fragShader);
