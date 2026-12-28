@@ -357,10 +357,13 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
             const prev = options;
             if ((Object.keys(next) as (keyof RendererOptions)[]).every(key => prev[key] === next[key])) return;
             options = next;
-            if (loaded) {
+            // also while media is loading, since attaching at the same size reuses the grid
+            if (gridCols > 0) {
                 if (next.numCols !== prev.numCols) setupGrid();
                 if (next.chars !== prev.chars || next.charMode !== prev.charMode || next.scatterChars !== prev.scatterChars) buildGlyphs();
                 if (next.scatterChars !== prev.scatterChars) scatterEffects.reset();
+            }
+            if (loaded) {
                 if (next.revealEffectFlag !== prev.revealEffectFlag || next.revealDuration !== prev.revealDuration) {
                     startTime = running ? performance.now() : -1;
                 }
