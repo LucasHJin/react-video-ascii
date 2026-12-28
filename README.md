@@ -26,6 +26,9 @@ import { VideoAscii } from 'react-video-ascii';
 <VideoAscii src="/photo.jpg" />
 <VideoAscii src="/api/photo?id=1" mediaType="image" />
 
+// Animated GIF, WebP and AVIF images play where the browser supports ImageDecoder
+<VideoAscii src="/loop.gif" />
+
 // Multiple videos (loop sequentially)
 const sources = ['/video1.mp4', '/video2.mp4'];
 <VideoAscii src={sources} />

@@ -9,6 +9,8 @@ import { createSpreadEffect } from './spread-effect';
 import { observeDevicePixelSize } from './device-pixel-size';
 import type { DevicePixelSize } from './device-pixel-size';
 import { createSurface } from './surface';
+import { playAnimatedImage } from './animated-image';
+import type { AnimatedImage } from './animated-image';
 
 export type Media = HTMLVideoElement | HTMLImageElement;
 export type UploadState = (cells: Uint8Array) => void;
@@ -48,6 +50,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     let options = initial;
     let media: Media | null = null;
     let video: HTMLVideoElement | null = null;
+    let animation: AnimatedImage | null = null;
     let owned = false;
     let loaded = false;
     let gridCols = 0;
@@ -237,7 +240,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         return canWatchFrames ? frameReady : video.currentTime !== lastTime;
     };
 
-    const uploadMedia = (source: Media) => {
+    const uploadMedia = (source: Media | VideoFrame) => {
         resources.select('media');
         // chrome only takes its fast video path for texImage2D
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
@@ -303,6 +306,8 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         frameId = 0;
         running = false;
         loaded = false;
+        animation?.destroy();
+        animation = null;
         media = null;
         video = null;
     };
@@ -339,6 +344,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     const start = () => {
         if (running) return;
         running = true;
+        animation?.setPlaying(onScreen);
         if (startTime < 0) startTime = performance.now();
         tick();
     };
@@ -346,6 +352,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     const applyPaused = () => {
         if (options.paused) {
             running = false;
+            animation?.setPlaying(false);
             if (owned) video?.pause();
         } else if (loaded) {
             video?.play();
@@ -386,6 +393,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         onScreen = entries[entries.length - 1].isIntersecting;
         if (onScreen && stale && loaded) schedule();
         if (onScreen) stale = false;
+        animation?.setPlaying(onScreen && running);
     }, { rootMargin: '25%' });
     visibility.observe(container);
 
@@ -432,6 +440,12 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
             }
 
             uploadMedia(nextMedia);
+            if (nextMedia instanceof HTMLImageElement) {
+                animation = playAnimatedImage(nextMedia.currentSrc || nextMedia.src, frame => {
+                    uploadMedia(frame);
+                    schedule();
+                });
+            }
             watchFrames();
             // the frame a video stops on can arrive without a frame callback
             video?.addEventListener('pause', onNewFrame);
