@@ -291,6 +291,10 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     const releaseMedia = () => {
         if (frameCallbackId) video?.cancelVideoFrameCallback(frameCallbackId);
         frameCallbackId = 0;
+        cancelAnimationFrame(frameId);
+        frameId = 0;
+        running = false;
+        loaded = false;
         media = null;
         video = null;
     };
@@ -326,19 +330,12 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         if (running) return;
         running = true;
         if (startTime < 0) startTime = performance.now();
-        cancelAnimationFrame(frameId);
         tick();
-    };
-
-    const stop = () => {
-        running = false;
-        cancelAnimationFrame(frameId);
-        frameId = 0;
     };
 
     const applyPaused = () => {
         if (options.paused) {
-            stop();
+            running = false;
             if (owned) video?.pause();
         } else if (loaded) {
             video?.play();
@@ -365,7 +362,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
                 else if (next.scatterChars !== prev.scatterChars) buildScatterAtlas();
                 if (next.cropFocus !== prev.cropFocus) setupCrop();
                 if (next.maxDpr !== prev.maxDpr && rawSize) applyDeviceSize(rawSize);
-                else redraw();
+                else schedule();
             }
             if (next.paused !== prev.paused) applyPaused();
         },
@@ -393,21 +390,14 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
             watchFrames();
 
             loaded = true;
-            stop();
             if (options.paused) drawFrame();
             applyPaused();
             canvas.style.visibility = '';
         },
 
-        detach() {
-            stop();
-            loaded = false;
-            releaseMedia();
-        },
+        detach: releaseMedia,
 
         destroy() {
-            stop();
-            loaded = false;
             releaseMedia();
             unobserve();
             canvas.removeEventListener('mousemove', onMouseMove);
