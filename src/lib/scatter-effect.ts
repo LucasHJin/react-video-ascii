@@ -1,7 +1,7 @@
 import type { ParsedProps } from './ascii-props';
 import type { UploadState } from './renderer';
 
-export function createScatterEffect(getOptions: () => ParsedProps) {
+export function createScatterEffect(getOptions: () => ParsedProps, pickCharIdx: () => number) {
     // scatter effect setup (size in setupGrid)
     let cellChar = new Uint8Array(0); // for each cell -> 0 for inactive, else 1-indexed character from scatterChars
     let cellLife = new Float32Array(0);
@@ -14,7 +14,6 @@ export function createScatterEffect(getOptions: () => ParsedProps) {
     let lastFrameMs = -1;
     let activeCells = 0;
     const CURSOR_ACTIVE_MS = 80;
-    const pickCharIdx = (): number => Math.floor(Math.random() * getOptions().scatterChars.length); // pick random scatter char
 
     let gridCols = 0;
     let gridRows = 0;

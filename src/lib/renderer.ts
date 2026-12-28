@@ -1,4 +1,4 @@
-import { computeShapeVectors, fitFontSize } from './ascii-utils';
+import { computeShapeVectors, drawGlyph, fitFontSize, splitGlyphs } from './ascii-utils';
 import type { ParsedProps } from './ascii-props';
 import { createGLResources } from './create-gl-resources';
 import { createParams } from './params';
@@ -59,6 +59,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     let canvasW = 0;
     let canvasH = 0;
     let pixelScale = 1;
+    let scatterCount = 0;
     let croppedFor = { width: 0, height: 0 };
     let rawSize: DevicePixelSize | null = null;
     let frameId = 0;
@@ -71,10 +72,11 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     let startTime = -1;
 
     const getOptions = () => options;
-    const scatterEffects = createScatterEffect(getOptions);
+    const pickScatterChar = () => Math.floor(Math.random() * scatterCount);
+    const scatterEffects = createScatterEffect(getOptions, pickScatterChar);
     const trailEffects = createMouseTrail(getOptions);
     const clickEffects = createClickEffect(getOptions, () => pixelScale);
-    const spreadEffects = createSpreadEffect(getOptions);
+    const spreadEffects = createSpreadEffect(getOptions, pickScatterChar);
 
     const hiddenCanvas = document.createElement('canvas');
     const hiddenCtx = hiddenCanvas.getContext('2d')!;
@@ -85,29 +87,21 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
             : { width: media?.naturalWidth ?? 0, height: media?.naturalHeight ?? 0 };
 
     const buildAtlas = () => {
-        const glyphs = options.chars + options.scatterChars;
+        const chars = splitGlyphs(options.chars);
+        const scatterChars = splitGlyphs(options.scatterChars);
+        const glyphs = [...chars, ...scatterChars];
         // close to square, since one long row can be wider than the largest texture
         const perRow = Math.ceil(Math.sqrt(glyphs.length * charH / charW));
         hiddenCanvas.width = perRow * charW;
         hiddenCanvas.height = Math.ceil(glyphs.length / perRow) * charH;
         hiddenCtx.font = `${charH}px monospace`;
-        hiddenCtx.fillStyle = 'black';
-        hiddenCtx.fillRect(0, 0, hiddenCanvas.width, hiddenCanvas.height);
-        hiddenCtx.fillStyle = 'white';
-        hiddenCtx.textBaseline = 'top';
-        for (let c = 0; c < glyphs.length; c++) {
-            const x = c % perRow * charW;
-            const y = Math.floor(c / perRow) * charH;
-            hiddenCtx.save();
-            hiddenCtx.beginPath();
-            hiddenCtx.rect(x, y, charW, charH);
-            hiddenCtx.clip();
-            hiddenCtx.fillText(glyphs[c], x, y);
-            hiddenCtx.restore();
-        }
+        glyphs.forEach((glyph, i) => {
+            drawGlyph(hiddenCtx, glyph, i % perRow * charW, Math.floor(i / perRow) * charH, charW, charH);
+        });
         resources.select('atlas');
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, hiddenCanvas);
-        params.setInt('numChars', options.chars.length);
+        params.setInt('numChars', chars.length);
+        scatterCount = scatterChars.length;
     };
 
     const uploadState = (name: 'scatterState' | 'spreadState'): UploadState => cells => {
@@ -116,7 +110,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     };
 
     const buildShapeVectors = () => {
-        const shapeData = computeShapeVectors(options.chars);
+        const shapeData = computeShapeVectors(splitGlyphs(options.chars));
         // row 0: components [v0,v1,v2,v3], row 1: components [v4,v5,_,_]
         const numChars = shapeData.length;
         const charVectorData = new Float32Array(numChars * 8);

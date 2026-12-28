@@ -6,7 +6,7 @@ const STEP_SEC = 1 / 60;
 // matches how fast the effect grew before it used a fixed step
 const SPEED_SCALE = 1.2;
 
-export function createSpreadEffect(getOptions: () => ParsedProps) {
+export function createSpreadEffect(getOptions: () => ParsedProps, pickCharIdx: () => number) {
     let cellChar = new Uint8Array(0);
     let cellPhase = new Uint8Array(0); // 0 = inactive, 1 = expanding, 2 = eroding
     let prevPhase = new Uint8Array(0);
@@ -23,7 +23,6 @@ export function createSpreadEffect(getOptions: () => ParsedProps) {
     let expandUntil = -1;
     let activeCells = 0;
 
-    const pickCharIdx = () => Math.floor(Math.random() * getOptions().scatterChars.length);
     const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]] as const;
 
     const step = (expanding: boolean) => {

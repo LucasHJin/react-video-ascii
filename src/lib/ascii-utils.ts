@@ -8,14 +8,48 @@ export function fitFontSize(ctx: CanvasRenderingContext2D, charW: number): numbe
     return Math.max(1, Math.round(probe * charW / ctx.measureText('M').width));
 }
 
+// splits by what a reader sees as one character, so emoji and accents stay whole
+export function splitGlyphs(text: string): string[] {
+    if (!('Segmenter' in Intl)) return Array.from(text);
+    return Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text), ({ segment }) => segment);
+}
+
+// draws white on black, clipped to the cell
+export function drawGlyph(ctx: CanvasRenderingContext2D, glyph: string, x: number, y: number, charW: number, charH: number) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(x, y, charW, charH);
+    ctx.clip();
+    ctx.translate(x, y);
+    ctx.fillStyle = 'black';
+    ctx.fillRect(0, 0, charW, charH);
+    ctx.fillStyle = 'white';
+    ctx.textBaseline = 'top';
+    const { width } = ctx.measureText(glyph);
+    if (width > charW * 1.1) {
+        // emoji and wide scripts: shrink to fit, then drop the color
+        const scale = charW / width;
+        ctx.translate(0, charH * (1 - scale) / 2);
+        ctx.scale(scale, scale);
+        ctx.fillText(glyph, 0, 0);
+        ctx.setTransform(1, 0, 0, 1, x, y);
+        ctx.globalCompositeOperation = 'saturation';
+        ctx.fillStyle = 'gray';
+        ctx.fillRect(0, 0, charW, charH);
+    } else {
+        ctx.fillText(glyph, 0, 0);
+    }
+    ctx.restore();
+}
+
 const CIRCLES = [
     [0.25, 0.25], [0.75, 0.25],
     [0.25, 0.50], [0.75, 0.50],
     [0.25, 0.75], [0.75, 0.75],
 ];
 
-// computeShapeVectors takes in chars and outputs a 6D vector per char representing its 'shape'
-function computeShapeVectors(chars: string): { char: string, vector: number[] }[] {
+// computeShapeVectors takes in glyphs and outputs a 6D vector per glyph representing its 'shape'
+function computeShapeVectors(glyphs: string[]): { char: string, vector: number[] }[] {
     const shapeData = [];
     const charCanvas = document.createElement("canvas");
     const charCtx = charCanvas.getContext("2d", { willReadFrequently: true });
@@ -25,15 +59,11 @@ function computeShapeVectors(chars: string): { char: string, vector: number[] }[
     charCanvas.width = charW;
     charCanvas.height = charH;
     charCtx.font = `${charH}px monospace`;
-    charCtx.textBaseline = 'top';
 
     const rad = charW / 5;
 
-    for (const char of chars) {
-        charCtx.fillStyle = 'black';
-        charCtx.fillRect(0, 0, charW, charH);
-        charCtx.fillStyle = 'white';
-        charCtx.fillText(char, 0, 0);
+    for (const char of glyphs) {
+        drawGlyph(charCtx, char, 0, 0, charW, charH);
 
         const imageData = charCtx.getImageData(0, 0, charW, charH);
         const vector = [];
