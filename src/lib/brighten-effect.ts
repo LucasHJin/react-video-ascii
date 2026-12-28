@@ -1,5 +1,8 @@
 import type { ParsedProps } from './ascii-props';
 
+// about one mouse event per frame at 60 Hz, so a trail lasts equally long on every display
+const MIN_SPACING_MS = 14;
+
 export function createMouseTrail(getOptions: () => ParsedProps) {
     const trail: { x: number, y: number, t: number }[] = [];
 
@@ -11,6 +14,10 @@ export function createMouseTrail(getOptions: () => ParsedProps) {
     return {
         handleMouseMove(x: number, y: number, t: number) {
             if (getOptions().brightenEnabled) {
+                // on fast displays the newest point moves along instead of adding another
+                const last = trail.at(-1);
+                const beforeLast = trail.at(-2);
+                if (last && beforeLast && last.t - beforeLast.t < MIN_SPACING_MS) trail.pop();
                 trail.push({ x, y, t });
                 trim();
             }
