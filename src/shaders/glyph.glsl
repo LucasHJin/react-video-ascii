@@ -38,6 +38,7 @@ void main() {
         background = color * u_bgOpacity;
     }
 
-    float ink = texelFetch(u_atlas, ivec2(glyph * u_cellSize.x + local.x, local.y), 0).r;
+    int perRow = textureSize(u_atlas, 0).x / u_cellSize.x;
+    float ink = texelFetch(u_atlas, ivec2(glyph % perRow, glyph / perRow) * u_cellSize + local, 0).r;
     fragColor = vec4(min(mix(background, isEffect ? vec3(1.0) : color, ink) * light, 1.0), 1.0);
 }

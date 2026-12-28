@@ -85,15 +85,24 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
 
     const buildAtlas = () => {
         const glyphs = options.chars + options.scatterChars;
-        hiddenCanvas.width = glyphs.length * charW;
-        hiddenCanvas.height = charH;
+        // close to square, since one long row can be wider than the largest texture
+        const perRow = Math.ceil(Math.sqrt(glyphs.length * charH / charW));
+        hiddenCanvas.width = perRow * charW;
+        hiddenCanvas.height = Math.ceil(glyphs.length / perRow) * charH;
         hiddenCtx.font = `${charH}px monospace`;
         hiddenCtx.fillStyle = 'black';
-        hiddenCtx.fillRect(0, 0, hiddenCanvas.width, charH);
+        hiddenCtx.fillRect(0, 0, hiddenCanvas.width, hiddenCanvas.height);
         hiddenCtx.fillStyle = 'white';
         hiddenCtx.textBaseline = 'top';
         for (let c = 0; c < glyphs.length; c++) {
-            hiddenCtx.fillText(glyphs[c], c * charW, 0);
+            const x = c % perRow * charW;
+            const y = Math.floor(c / perRow) * charH;
+            hiddenCtx.save();
+            hiddenCtx.beginPath();
+            hiddenCtx.rect(x, y, charW, charH);
+            hiddenCtx.clip();
+            hiddenCtx.fillText(glyphs[c], x, y);
+            hiddenCtx.restore();
         }
         resources.select('atlas');
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, hiddenCanvas);
