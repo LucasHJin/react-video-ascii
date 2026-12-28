@@ -4,7 +4,7 @@ import regionsSrc from '../shaders/regions.glsl';
 import cellSrc from '../shaders/cell.glsl';
 import glyphSrc from '../shaders/glyph.glsl';
 
-const TEXTURES = ['media', 'atlas', 'charVectors', 'regions', 'cells', 'cellColors', 'scatterState', 'spreadState'] as const;
+const TEXTURES = ['media', 'atlas', 'charVectors', 'regions', 'cells', 'cellColors', 'scatterState', 'spreadState', 'zoomAtlas'] as const;
 
 export type TextureName = typeof TEXTURES[number];
 
@@ -14,6 +14,9 @@ interface Programs {
     regions: WebGLProgram;
     cell: WebGLProgram;
     glyph: WebGLProgram;
+    atlas: WebGLUniformLocation | null;
+    view: WebGLUniformLocation | null;
+    glyphSize: WebGLUniformLocation | null;
 }
 
 const programCache = new WeakMap<WebGL2RenderingContext, Programs>();
@@ -31,8 +34,14 @@ function getPrograms(gl: WebGL2RenderingContext): Programs | null {
         gl.useProgram(program);
         TEXTURES.forEach((name, unit) => gl.uniform1i(gl.getUniformLocation(program, `u_${name}`), unit));
     }
-    programCache.set(gl, { regions, cell, glyph });
-    return { regions, cell, glyph };
+    const programs = {
+        regions, cell, glyph,
+        atlas: gl.getUniformLocation(glyph, 'u_atlas'),
+        view: gl.getUniformLocation(glyph, 'u_view'),
+        glyphSize: gl.getUniformLocation(glyph, 'u_glyphSize'),
+    };
+    programCache.set(gl, programs);
+    return programs;
 }
 
 export function createGLResources(gl: WebGL2RenderingContext) {
@@ -42,7 +51,7 @@ export function createGLResources(gl: WebGL2RenderingContext) {
     // every texture has its own unit
     const textures = {} as Record<TextureName, WebGLTexture>;
     TEXTURES.forEach((name, unit) => {
-        const filter = name === 'media' ? gl.LINEAR : gl.NEAREST;
+        const filter = name === 'media' || name === 'zoomAtlas' ? gl.LINEAR : gl.NEAREST;
         textures[name] = gl.createTexture()!;
         gl.activeTexture(gl.TEXTURE0 + unit);
         gl.bindTexture(gl.TEXTURE_2D, textures[name]);
@@ -69,6 +78,16 @@ export function createGLResources(gl: WebGL2RenderingContext) {
 
         bindAll() {
             TEXTURES.forEach(select);
+        },
+
+        // draws the part of the canvas that starts at x, y, enlarged by scale
+        drawGlyphs(atlas: 'atlas' | 'zoomAtlas', glyphW: number, glyphH: number, x: number, y: number, scale: number, width: number, height: number) {
+            gl.viewport(0, 0, width, height);
+            gl.useProgram(programs.glyph);
+            gl.uniform1i(programs.atlas, TEXTURES.indexOf(atlas));
+            gl.uniform2i(programs.glyphSize, glyphW, glyphH);
+            gl.uniform4f(programs.view, x, y + height / scale, 1 / scale, -1 / scale); // webgl counts from the bottom
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
         },
 
         resizeCells(cols: number, rows: number) {

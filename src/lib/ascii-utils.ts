@@ -18,6 +18,7 @@ export function drawGlyph(ctx: CanvasRenderingContext2D, glyph: string, x: numbe
     ctx.rect(x, y, charW, charH);
     ctx.clip();
     ctx.translate(x, y);
+    const cellTransform = ctx.getTransform();
     ctx.fillStyle = 'black';
     ctx.fillRect(0, 0, charW, charH);
     ctx.fillStyle = 'white';
@@ -29,7 +30,7 @@ export function drawGlyph(ctx: CanvasRenderingContext2D, glyph: string, x: numbe
         ctx.translate(0, charH * (1 - scale) / 2);
         ctx.scale(scale, scale);
         ctx.fillText(glyph, 0, 0);
-        ctx.setTransform(1, 0, 0, 1, x, y);
+        ctx.setTransform(cellTransform);
         ctx.globalCompositeOperation = 'saturation';
         ctx.fillStyle = 'gray';
         ctx.fillRect(0, 0, charW, charH);

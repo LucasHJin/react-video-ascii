@@ -11,16 +11,17 @@ uniform sampler2D u_media;
 uniform sampler2D u_atlas;
 uniform sampler2D u_cellColors;
 uniform usampler2D u_cells;
+uniform vec4 u_view; // from output pixels to canvas pixels: offset, scale
+uniform ivec2 u_glyphSize; // of one character in the atlas
 
 out vec4 fragColor;
 
 void main() {
-    ivec2 pixel = ivec2(gl_FragCoord.xy);
-    pixel.y = u_resolution.y - 1 - pixel.y;
+    vec2 pixel = u_view.xy + gl_FragCoord.xy * u_view.zw;
 
-    ivec2 gridPixel = pixel - u_gridOffset;
-    ivec2 cell = gridPixel / u_cellSize;
-    ivec2 local = gridPixel - cell * u_cellSize;
+    vec2 gridPixel = pixel - vec2(u_gridOffset);
+    ivec2 cell = ivec2(gridPixel / vec2(u_cellSize));
+    vec2 local = (gridPixel - vec2(cell * u_cellSize)) / vec2(u_cellSize);
 
     uvec2 data = texelFetch(u_cells, cell, 0).rg;
     int glyph = int(data.r);
@@ -30,15 +31,17 @@ void main() {
     vec3 color;
     vec3 background;
     if (u_videoMode) {
-        vec2 uv = u_cropOffset + (vec2(pixel) + 0.5) / vec2(u_resolution) * u_cropScale;
-        color = adjustColor(texture(u_media, uv).rgb);
+        color = adjustColor(texture(u_media, u_cropOffset + pixel / vec2(u_resolution) * u_cropScale).rgb);
         background = color;
     } else {
         color = texelFetch(u_cellColors, cell, 0).rgb;
         background = color * u_bgOpacity;
     }
 
-    int perRow = textureSize(u_atlas, 0).x / u_cellSize.x;
-    float ink = texelFetch(u_atlas, ivec2(glyph % perRow, glyph / perRow) * u_cellSize + local, 0).r;
+    ivec2 atlasSize = textureSize(u_atlas, 0);
+    int perRow = atlasSize.x / u_glyphSize.x;
+    vec2 size = vec2(u_glyphSize);
+    vec2 inGlyph = clamp(local * size, vec2(0.5), size - 0.5); // never blends in a neighbor
+    float ink = texture(u_atlas, (vec2(glyph % perRow, glyph / perRow) * size + inGlyph) / vec2(atlasSize)).r;
     fragColor = vec4(min(mix(background, isEffect ? vec3(1.0) : color, ink) * light, 1.0), 1.0);
 }

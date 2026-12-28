@@ -1,3 +1,4 @@
+import { isIOS } from './webkit';
 const CONTEXT_OPTIONS: WebGLContextAttributes = { alpha: false, antialias: false, depth: false };
 
 // browsers drop the oldest context past a limit (as low as 8), so later instances draw through one shared context
@@ -8,6 +9,7 @@ export interface Surface {
     shared: boolean;
     begin(width: number, height: number): void;
     present(width: number, height: number): void;
+    copyTo(target: CanvasRenderingContext2D, x: number, y: number, width: number, height: number): void;
     release(): void;
 }
 
@@ -30,6 +32,16 @@ function watchContext(gl: WebGL2RenderingContext, onRestored: () => void) {
     };
 }
 
+// gl draws into the bottom left corner
+function createCopy(gl: WebGL2RenderingContext): Surface['copyTo'] {
+    const copiesLate = isIOS();
+    return (target, x, y, width, height) => {
+        target.drawImage(gl.canvas, 0, gl.canvas.height - height, width, height, x, y, width, height);
+        // without this, iOS shows what gl draws next
+        if (copiesLate) target.getImageData(x, y, 1, 1);
+    };
+}
+
 function createOwnSurface(canvas: HTMLCanvasElement, onRestored: () => void): Surface | null {
     const gl = canvas.getContext('webgl2', CONTEXT_OPTIONS);
     if (!gl) return null;
@@ -42,6 +54,7 @@ function createOwnSurface(canvas: HTMLCanvasElement, onRestored: () => void): Su
         shared: false,
         begin() {},
         present() {},
+        copyTo: createCopy(gl),
         release() {
             ownCount--;
             unwatch();
@@ -65,16 +78,18 @@ function createSharedSurface(canvas: HTMLCanvasElement, onRestored: () => void):
     const { gl } = context;
     context.users++;
     const unwatch = watchContext(gl, onRestored);
+    const copyTo = createCopy(gl);
 
     return {
         gl,
         shared: true,
+        copyTo,
         begin(width, height) {
             if (gl.canvas.width < width) gl.canvas.width = width;
             if (gl.canvas.height < height) gl.canvas.height = height;
         },
         present(width, height) {
-            ctx.drawImage(gl.canvas, 0, gl.canvas.height - height, width, height, 0, 0, width, height);
+            copyTo(ctx, 0, 0, width, height);
         },
         release() {
             unwatch();

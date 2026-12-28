@@ -79,6 +79,8 @@ const [video, setVideo] = useState<HTMLVideoElement | null>(null);
 
 > **Note 4:** `paused` only stops the render loop; the WebGL context, shaders and media are still set up, and a still frame is drawn (and redrawn after resizes or prop changes), so a paused instance can be mounted early and shown later with no delay. Hide it with `visibility: hidden` rather than `display: none` so it is laid out at its real size while paused. A `src` video is paused and resumed along with the render loop. A `media` video is left to you, apart from the `play()` call when sampling starts. A reveal effect starts when the first frame is drawn, so it plays on unpause rather than while paused.
 
+> **Note 5:** Characters are redrawn at the screen's resolution after a pinch zoom, so they stay sharp. This does not cover zooming done with CSS transforms or a pinch inside an iframe. While zoomed in, content placed over the component needs a `z-index` if it comes before it in the page.
+
 ## Props
 
 | Prop | Type | Default | Range | Description |

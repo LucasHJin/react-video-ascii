@@ -11,10 +11,14 @@ import type { DevicePixelSize } from './device-pixel-size';
 import { createSurface } from './surface';
 import { playAnimatedImage } from './animated-image';
 import type { AnimatedImage } from './animated-image';
+import { createZoomLayer } from './zoom-layer';
+import type { ZoomView } from './zoom-layer';
 
 export type Media = HTMLVideoElement | HTMLImageElement;
 // below this, plain filtering already reads every media pixel
 const MIP_THRESHOLD = 2;
+// keeps the characters of very wide cells or long sets from using too much memory when zoomed in
+const MAX_ZOOM_ATLAS = 3072 ** 2;
 
 export type UploadState = (cells: Uint8Array) => void;
 
@@ -81,6 +85,9 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     let mipsReady = false;
     let usingMips = false;
     let startTime = -1;
+    let glyphs: string[] = [];
+    let zoomGlyphW = 0;
+    let zoomGlyphH = 0;
 
     const getOptions = () => options;
     const pickScatterChar = () => Math.floor(Math.random() * scatterCount);
@@ -90,29 +97,46 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     const spreadEffects = createSpreadEffect(getOptions, pickScatterChar);
 
     const hiddenCanvas = document.createElement('canvas');
-    const hiddenCtx = hiddenCanvas.getContext('2d')!;
+    const hiddenCtx = hiddenCanvas.getContext('2d', { willReadFrequently: true })!;
 
     const getMediaSize = () =>
         media instanceof HTMLVideoElement
             ? { width: media.videoWidth, height: media.videoHeight }
             : { width: media?.naturalWidth ?? 0, height: media?.naturalHeight ?? 0 };
 
-    const buildAtlas = () => {
-        const chars = splitGlyphs(options.chars);
-        const scatterChars = splitGlyphs(options.scatterChars);
-        const glyphs = [...chars, ...scatterChars];
+    const uploadGlyphs = (name: 'atlas' | 'zoomAtlas', glyphW: number, glyphH: number) => {
         // close to square, since one long row can be wider than the largest texture
-        const perRow = Math.ceil(Math.sqrt(glyphs.length * charH / charW));
-        hiddenCanvas.width = perRow * charW;
-        hiddenCanvas.height = Math.ceil(glyphs.length / perRow) * charH;
+        const perRow = Math.ceil(Math.sqrt(glyphs.length * glyphH / glyphW));
+        hiddenCanvas.width = perRow * glyphW;
+        hiddenCanvas.height = Math.ceil(glyphs.length / perRow) * glyphH;
+        hiddenCtx.scale(glyphW / charW, glyphH / charH);
         hiddenCtx.font = `${charH}px ${options.fontFamily}`;
         glyphs.forEach((glyph, i) => {
             drawGlyph(hiddenCtx, glyph, i % perRow * charW, Math.floor(i / perRow) * charH, charW, charH);
         });
-        resources.select('atlas');
+        resources.select(name);
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, hiddenCanvas);
+        hiddenCanvas.width = 0; // frees its memory
+    };
+
+    const buildAtlas = () => {
+        const chars = splitGlyphs(options.chars);
+        const scatterChars = splitGlyphs(options.scatterChars);
+        glyphs = [...chars, ...scatterChars];
+        uploadGlyphs('atlas', charW, charH);
         params.setInt('numChars', chars.length);
         scatterCount = scatterChars.length;
+        zoomGlyphW = zoomGlyphH = 0;
+    };
+
+    const buildZoomAtlas = (scale: number) => {
+        const fitting = Math.sqrt(MAX_ZOOM_ATLAS / (glyphs.length * charW * charH));
+        const glyphW = Math.ceil(charW * Math.min(scale, fitting));
+        const glyphH = Math.ceil(charH * Math.min(scale, fitting));
+        if (glyphW === zoomGlyphW && glyphH === zoomGlyphH) return;
+        zoomGlyphW = glyphW;
+        zoomGlyphH = glyphH;
+        uploadGlyphs('zoomAtlas', glyphW, glyphH);
     };
 
     const uploadState = (name: 'scatterState' | 'spreadState'): UploadState => cells => {
@@ -290,6 +314,20 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         usingMips = wanted;
     };
 
+    const drawZoomed = ({ ctx, x, y, scale, width, height }: ZoomView) => {
+        buildZoomAtlas(scale);
+        // the webgl canvas can be smaller than the screen, so this may take a few pieces
+        const { width: maxW, height: maxH } = gl.canvas;
+        for (let top = 0; top < height; top += maxH) {
+            for (let left = 0; left < width; left += maxW) {
+                const w = Math.min(maxW, width - left);
+                const h = Math.min(maxH, height - top);
+                resources.drawGlyphs('zoomAtlas', zoomGlyphW, zoomGlyphH, x + left / scale, y + top / scale, scale, w, h);
+                surface.copyTo(ctx, left, top, w, h);
+            }
+        }
+    };
+
     const drawFrame = () => {
         if (gl.isContextLost()) return;
         params.setInt('videoMode', options.videoMode);
@@ -331,9 +369,9 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         gl.drawArrays(gl.TRIANGLES, 0, 3);
 
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        gl.viewport(0, 0, canvasW, canvasH);
-        gl.useProgram(resources.programs.glyph);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        const view = zoomLayer.locate(canvasW);
+        if (view) drawZoomed(view);
+        resources.drawGlyphs('atlas', charW, charH, 0, 0, 1, canvasW, canvasH);
         surface.present(canvasW, canvasH);
     };
 
@@ -419,6 +457,10 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         drawFrame();
         wake();
     };
+
+    const zoomLayer = createZoomLayer(canvas, () => {
+        if (loaded) schedule();
+    });
 
     loadFont().catch(() => {});
 
@@ -514,6 +556,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
             releaseMedia();
             unobserve();
             visibility.disconnect();
+            zoomLayer.destroy();
             canvas.removeEventListener('mousemove', onMouseMove);
             canvas.removeEventListener('mouseleave', onMouseLeave);
             canvas.removeEventListener('click', onClick);
