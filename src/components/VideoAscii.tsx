@@ -72,7 +72,7 @@ function VideoAscii({
 
         const onCanPlay = () => {
             if (optionsRef.current.paused) video?.pause();
-            else video?.play();
+            else video?.play().catch(() => {});
         };
 
         const onEnded = () => {

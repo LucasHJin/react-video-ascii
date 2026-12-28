@@ -395,7 +395,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
             animation?.setPlaying(false);
             if (owned) video?.pause();
         } else if (loaded) {
-            video?.play();
+            video?.play().catch(() => {}); // rejected when autoplay is blocked or the source changes
             start();
         }
     };
