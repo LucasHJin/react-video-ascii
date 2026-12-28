@@ -58,6 +58,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     let canvasW = 0;
     let canvasH = 0;
     let pixelScale = 1;
+    let croppedFor = { width: 0, height: 0 };
     let rawSize: DevicePixelSize | null = null;
     let frameId = 0;
     let running = false;
@@ -149,6 +150,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     const setupCrop = () => {
         const mediaSize = getMediaSize();
         if (mediaSize.width === 0 || mediaSize.height === 0) return;
+        croppedFor = mediaSize;
         const mediaAR = mediaSize.width / mediaSize.height;
         const displayAR = canvasW / canvasH;
         let scaleX = 1.0;
@@ -236,6 +238,9 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
         frameReady = false;
         if (video) lastTime = video.currentTime;
+        // playlist entries can differ in size
+        const { width, height } = getMediaSize();
+        if (width !== croppedFor.width || height !== croppedFor.height) setupCrop();
     };
 
     const drawFrame = () => {
