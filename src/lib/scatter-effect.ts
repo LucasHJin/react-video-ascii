@@ -11,6 +11,7 @@ export function createScatterEffect(getOptions: () => ParsedProps) {
     let smoothVx = 0;
     let smoothVy = 0;
     let lastFrameMs = -1;
+    let activeCells = 0;
     const pickCharIdx = (): number => Math.floor(Math.random() * getOptions().scatterChars.length); // pick random scatter char
 
     let gridCols = 0;
@@ -36,6 +37,7 @@ export function createScatterEffect(getOptions: () => ParsedProps) {
             cellLife = new Float32Array(cellCount);
             cellSpeed = new Float32Array(cellCount);
             cellTouched = new Uint8Array(cellCount);
+            activeCells = 0;
             cursor = null;
             cursorPrev = null;
             smoothVx = 0;
@@ -63,6 +65,7 @@ export function createScatterEffect(getOptions: () => ParsedProps) {
         reset(gl: WebGL2RenderingContext) {
             // rebuild the state texture (index values) and reset cellChar indices
             cellChar.fill(0);
+            activeCells = 0;
             if (_scatterStateTexture && gridCols > 0) {
                 gl.activeTexture(gl.TEXTURE5);
                 gl.bindTexture(gl.TEXTURE_2D, _scatterStateTexture);
@@ -102,6 +105,8 @@ export function createScatterEffect(getOptions: () => ParsedProps) {
                 smoothVy *= 0.6;
             }
 
+            if (activeCells === 0 && !cursorActive) return;
+
             // activate cells (no erosion for these cells)
             cellTouched.fill(0);
             if (cursorActive && cursor && radiusPx > 0) {
@@ -126,6 +131,7 @@ export function createScatterEffect(getOptions: () => ParsedProps) {
                         // spawn if new
                         if (cellChar[k] === 0) {
                             cellChar[k] = 1 + pickCharIdx();
+                            activeCells++;
                             cellSpeed[k] = 0.5 + Math.random() * 2.0;
                         }
                         cellLife[k] = 1.0; // keep at full life
@@ -152,6 +158,7 @@ export function createScatterEffect(getOptions: () => ParsedProps) {
                         cellLife[k] -= rate * dtSec;
                         if (cellLife[k] <= 0) {
                             cellChar[k] = 0;
+                            activeCells--;
                         }
                     }
                 }

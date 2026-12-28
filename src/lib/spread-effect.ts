@@ -13,6 +13,7 @@ export function createSpreadEffect(getOptions: () => ParsedProps) {
     let _spreadStateTexture: WebGLTexture | null = null;
     let lastFrameMs = -1;
     let expandUntil = -1;
+    let activeCells = 0;
 
     const pickCharIdx = () => Math.floor(Math.random() * getOptions().scatterChars.length);
     const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]] as const;
@@ -33,6 +34,7 @@ export function createSpreadEffect(getOptions: () => ParsedProps) {
             cellPhase = new Uint8Array(cellCount);
             expandUntil = -1;
             lastFrameMs = -1;
+            activeCells = 0;
 
             gl.activeTexture(gl.TEXTURE6);
             gl.bindTexture(gl.TEXTURE_2D, spreadStateTexture);
@@ -49,6 +51,7 @@ export function createSpreadEffect(getOptions: () => ParsedProps) {
                 return;
             }
             const k = row * gridCols + col;
+            if (cellPhase[k] === 0) activeCells++;
             cellChar[k] = 1 + pickCharIdx(); // set char
             cellPhase[k] = 1; // set phase to expanding
             expandUntil = performance.now() + getOptions().spreadExpandDuration * 1000; // expand for duration
@@ -61,6 +64,7 @@ export function createSpreadEffect(getOptions: () => ParsedProps) {
             const now = performance.now();
             const dtSec = lastFrameMs < 0 ? 0 : Math.min(0.1, (now - lastFrameMs) / 1000);
             lastFrameMs = now;
+            if (activeCells === 0) return;
 
             const expanding = expandUntil > 0 && now < expandUntil;
 
@@ -96,6 +100,7 @@ export function createSpreadEffect(getOptions: () => ParsedProps) {
                                 if (Math.random() < getOptions().spreadSpeed * dtSec) { // probability of being activated
                                     cellChar[nk] = 1 + pickCharIdx();
                                     cellPhase[nk] = 1;
+                                    activeCells++;
                                 }
                             }
                         } else if (cellPhase[k] === 2) {
@@ -107,6 +112,7 @@ export function createSpreadEffect(getOptions: () => ParsedProps) {
                                     if (Math.random() < getOptions().spreadSpeed * dtSec) { // probability of being deactivated
                                         cellChar[k] = 0;
                                         cellPhase[k] = 0;
+                                        activeCells--;
                                     }
                                     break;
                                 }
