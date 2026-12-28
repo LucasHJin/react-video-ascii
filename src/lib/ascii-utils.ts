@@ -74,7 +74,7 @@ function computeShapeVectors(chars: string): { char: string, vector: number[] }[
     }
     for (const { vector } of shapeData) {
         for (let i = 0; i < 6; ++i) {
-            vector[i] /= maxPerDim[i];
+            vector[i] /= maxPerDim[i] || 1;
         }
     }
 
