@@ -21,6 +21,7 @@ vec3 hsl2rgb(vec3 c) {
 }
 
 vec3 adjustColor(vec3 color) {
+    if (u_brightness == 1.0 && u_saturation == 1.0) return color;
     vec3 hsl = rgb2hsl(color);
     hsl.z = clamp(hsl.z * u_brightness, 0.0, 1.0);
     hsl.y = clamp(hsl.y * u_saturation, 0.0, 1.0);
