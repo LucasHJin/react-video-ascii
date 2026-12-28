@@ -13,6 +13,9 @@ import { playAnimatedImage } from './animated-image';
 import type { AnimatedImage } from './animated-image';
 
 export type Media = HTMLVideoElement | HTMLImageElement;
+// below this, plain filtering already reads every media pixel
+const MIP_THRESHOLD = 2;
+
 export type UploadState = (cells: Uint8Array) => void;
 
 export interface RendererOptions extends ParsedProps {
@@ -72,6 +75,9 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     let frameReady = false;
     let frameCallbackId = 0;
     let lastTime = -1;
+    let shrink = 1; // media pixels per canvas pixel
+    let mipsReady = false;
+    let usingMips = false;
     let startTime = -1;
 
     const getOptions = () => options;
@@ -177,8 +183,8 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         params.setFloat('cropScale', scaleX, scaleY);
 
         // each tap blends 2 x 2 media pixels, so this many cover a whole region
-        const mediaPixelsPerPixel = mediaSize.width * scaleX / canvasW;
-        params.setInt('taps', Math.ceil(charW / 2 * mediaPixelsPerPixel / 2), Math.ceil(charH / 3 * mediaPixelsPerPixel / 2));
+        shrink = mediaSize.width * scaleX / canvasW;
+        params.setInt('taps', Math.ceil(charW / 2 * shrink / 2), Math.ceil(charH / 3 * shrink / 2));
     };
 
     const applyDeviceSize = (size: DevicePixelSize) => {
@@ -245,10 +251,22 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         // chrome only takes its fast video path for texImage2D
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
         frameReady = false;
+        mipsReady = false;
         if (video) lastTime = video.currentTime;
         // playlist entries can differ in size
         const { width, height } = getMediaSize();
         if (width !== croppedFor.width || height !== croppedFor.height) setupCrop();
+    };
+
+    // smaller copies of the media keep video mode smooth when it is shown at a reduced size
+    const updateMips = () => {
+        const wanted = options.videoMode && shrink > MIP_THRESHOLD;
+        if (wanted === usingMips && (!wanted || mipsReady)) return;
+        resources.select('media');
+        if (wanted && !mipsReady) gl.generateMipmap(gl.TEXTURE_2D);
+        mipsReady = wanted;
+        if (wanted !== usingMips) gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, wanted ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+        usingMips = wanted;
     };
 
     const drawFrame = () => {
@@ -267,6 +285,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         params.setFloat('revealProgress', startTime < 0 ? 0 : (performance.now() - startTime) / (options.revealDuration * 1000));
 
         if (video && hasNewFrame()) uploadMedia(video);
+        updateMips();
 
         const mouseRadius = Math.min(canvasW, canvasH) * options.mouseRadius;
         scatterEffects.tick(mouseRadius);
@@ -365,6 +384,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         const nextResources = createGLResources(gl);
         if (!nextResources) return;
         resources = nextResources;
+        usingMips = false;
         params = createParams(gl);
         gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
         if (gridCols === 0) return;
