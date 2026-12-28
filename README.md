@@ -27,6 +27,7 @@ import { VideoAscii } from 'react-video-ascii';
 <VideoAscii src="/api/photo?id=1" mediaType="image" />
 
 // Animated GIF, WebP and AVIF images play where the browser supports ImageDecoder
+// (detected by file extension or data URL; anything else shows its first frame)
 <VideoAscii src="/loop.gif" />
 
 // Multiple videos (loop sequentially)
@@ -91,7 +92,7 @@ const [video, setVideo] = useState<HTMLVideoElement | null>(null);
 | `saturationRaw` | `number` | `1.0` | `0.0–2.0` | Saturation multiplier. |
 | `bgOpacityRaw` | `number` | `0.3` | `0.0–1.0` | Background opacity. |
 | `chars` | `string` | *(standard)* | — | Character set, ordered dark to bright. Emoji and accented characters count as one character each. |
-| `fontFamily` | `string` | `'monospace'` | — | CSS font family for the characters. Web fonts are picked up once they load. Monospace fonts look best. |
+| `fontFamily` | `string` | `'monospace'` | — | CSS font family for the characters, quoted if the name needs it: `"'Press Start 2P'"`. Web fonts are loaded on demand, so declare them (`@font-face`) before mounting. Monospace fonts look best. |
 | `charMode` | `'shape' \| 'luminance'` | `'shape'` | — | `shape` matches glyph silhouettes; `luminance` uses brightness. |
 | `shapeContrast` | `number` | `2` | `1–4` | How strongly `shape` mode favors bright parts of a cell. Higher values give crisper, sparser characters. |
 | `mouseEffect` | `boolean \| MouseEffectOptions` | `true` | — | Mouse hover effects. `true` uses defaults. |
