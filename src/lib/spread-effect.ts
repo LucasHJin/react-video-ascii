@@ -1,16 +1,6 @@
-interface SpreadRefs {
-    spreadEnabledRef: { current: boolean };
-    scatterCharsRef: { current: string };
-    spreadExpandDurationRef: { current: number };
-    spreadSpeedRef: { current: number };
-}
+import type { ParsedProps } from './ascii-props';
 
-export function createSpreadEffect({
-    spreadEnabledRef,
-    scatterCharsRef,
-    spreadExpandDurationRef,
-    spreadSpeedRef,
-}: SpreadRefs) {
+export function createSpreadEffect(getOptions: () => ParsedProps) {
     let cellChar = new Uint8Array(0);
     let cellPhase = new Uint8Array(0); // 0 = inactive, 1 = expanding, 2 = eroding
 
@@ -24,7 +14,7 @@ export function createSpreadEffect({
     let lastFrameMs = -1;
     let expandUntil = -1;
 
-    const pickCharIdx = () => Math.floor(Math.random() * scatterCharsRef.current.length);
+    const pickCharIdx = () => Math.floor(Math.random() * getOptions().scatterChars.length);
     const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]] as const;
 
     return {
@@ -49,13 +39,10 @@ export function createSpreadEffect({
             gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, cols, rows, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, cellChar);
         },
 
-        handleClick(e: MouseEvent, canvas: HTMLCanvasElement) {
-            if (!spreadEnabledRef.current || gridCols === 0) {
+        handleClick(x: number, y: number) {
+            if (!getOptions().spreadEnabled || gridCols === 0) {
                 return;
             }
-            const rect = canvas.getBoundingClientRect();
-            const x = (e.clientX - rect.left) * (canvas.width / rect.width);
-            const y = (e.clientY - rect.top) * (canvas.height / rect.height);
             const col = Math.floor((x - gridOffX) / charW);
             const row = Math.floor((y - gridOffY) / charH);
             if (col < 0 || col >= gridCols || row < 0 || row >= gridRows) {
@@ -64,11 +51,11 @@ export function createSpreadEffect({
             const k = row * gridCols + col;
             cellChar[k] = 1 + pickCharIdx(); // set char
             cellPhase[k] = 1; // set phase to expanding
-            expandUntil = performance.now() + spreadExpandDurationRef.current * 1000; // expand for duration
+            expandUntil = performance.now() + getOptions().spreadExpandDuration * 1000; // expand for duration
         },
 
         tick(gl: WebGL2RenderingContext) {
-            if (!spreadEnabledRef.current || gridCols === 0 || gridRows === 0) {
+            if (!getOptions().spreadEnabled || gridCols === 0 || gridRows === 0) {
                 return;
             }
             const now = performance.now();
@@ -106,7 +93,7 @@ export function createSpreadEffect({
                                 if (cellPhase[nk] !== 0) {
                                     continue;
                                 }
-                                if (Math.random() < spreadSpeedRef.current * dtSec) { // probability of being activated
+                                if (Math.random() < getOptions().spreadSpeed * dtSec) { // probability of being activated
                                     cellChar[nk] = 1 + pickCharIdx();
                                     cellPhase[nk] = 1;
                                 }
@@ -117,7 +104,7 @@ export function createSpreadEffect({
                                 const nr = row + dr, nc = col + dc;
                                 const isOutside = nr < 0 || nr >= gridRows || nc < 0 || nc >= gridCols;
                                 if (isOutside || cellChar[nr * gridCols + nc] === 0) {
-                                    if (Math.random() < spreadSpeedRef.current * dtSec) { // probability of being deactivated
+                                    if (Math.random() < getOptions().spreadSpeed * dtSec) { // probability of being deactivated
                                         cellChar[k] = 0;
                                         cellPhase[k] = 0;
                                     }

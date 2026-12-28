@@ -1,16 +1,6 @@
-interface ScatterRefs {
-    scatterEnabledRef: { current: boolean };
-    mouseRadiusRef: { current: number };
-    durationRef: { current: number };
-    scatterCharsRef: { current: string };
-}
+import type { ParsedProps } from './ascii-props';
 
-export function createScatterEffect({
-    scatterEnabledRef,
-    mouseRadiusRef,
-    durationRef,
-    scatterCharsRef,
-}: ScatterRefs) {
+export function createScatterEffect(getOptions: () => ParsedProps) {
     // scatter effect setup (size in setupGrid)
     let cellChar = new Uint8Array(0); // for each cell -> 0 for inactive, else 1-indexed character from scatterChars
     let cellLife = new Float32Array(0);
@@ -21,7 +11,7 @@ export function createScatterEffect({
     let smoothVx = 0;
     let smoothVy = 0;
     let lastFrameMs = -1;
-    const pickCharIdx = (): number => Math.floor(Math.random() * scatterCharsRef.current.length); // pick random scatter char
+    const pickCharIdx = (): number => Math.floor(Math.random() * getOptions().scatterChars.length); // pick random scatter char
 
     let gridCols = 0;
     let gridRows = 0;
@@ -56,7 +46,7 @@ export function createScatterEffect({
         },
 
         handleMouseMove(x: number, y: number, t: number) {
-            if (scatterEnabledRef.current) {
+            if (getOptions().scatterEnabled) {
                 cursorPrev = cursor;
                 cursor = { x, y, t };
             }
@@ -81,11 +71,11 @@ export function createScatterEffect({
         },
 
         tick(gl: WebGL2RenderingContext, canvas: HTMLCanvasElement) {
-            if (!scatterEnabledRef.current || gridCols === 0 || gridRows === 0) return;
+            if (!getOptions().scatterEnabled || gridCols === 0 || gridRows === 0) return;
             const now = performance.now();
             const dtSec = lastFrameMs < 0 ? 0 : Math.min(0.1, (now - lastFrameMs) / 1000); // time since last frame
             lastFrameMs = now;
-            const radiusPx = Math.min(canvas.width, canvas.height) * mouseRadiusRef.current;
+            const radiusPx = Math.min(canvas.width, canvas.height) * getOptions().mouseRadius;
 
             // movement gate -> if no movement then erode cursor circle
             let cursorActive = false;
@@ -144,7 +134,7 @@ export function createScatterEffect({
             }
 
             // edge-first erosion
-            const lifetimeSec = durationRef.current;
+            const lifetimeSec = getOptions().duration;
             if (dtSec > 0) {
                 for (let row = 0; row < gridRows; row++) {
                     for (let col = 0; col < gridCols; col++) {
