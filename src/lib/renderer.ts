@@ -243,7 +243,8 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         if (video && video.currentTime !== lastTime && video.readyState >= 2) {
             gl.activeTexture(gl.TEXTURE0);
             gl.bindTexture(gl.TEXTURE_2D, resources.texture);
-            gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, video);
+            // chrome only takes its fast video path for texImage2D
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, video);
             lastTime = video.currentTime;
         }
 
