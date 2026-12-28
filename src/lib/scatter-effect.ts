@@ -26,13 +26,14 @@ export function createScatterEffect(getOptions: () => ParsedProps) {
 
     return {
         setup(cols: number, rows: number, cw: number, ch: number, offX: number, offY: number, uploadState: UploadState) {
-            gridCols = cols;
-            gridRows = rows;
             charW = cw;
             charH = ch;
             gridOffX = offX;
             gridOffY = offY;
             upload = uploadState;
+            if (cols === gridCols && rows === gridRows) return;
+            gridCols = cols;
+            gridRows = rows;
 
             const cellCount = cols * rows;
             cellChar = new Uint8Array(cellCount);

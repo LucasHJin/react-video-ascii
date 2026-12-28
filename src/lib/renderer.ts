@@ -48,8 +48,8 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     let loaded = false;
     let gridCols = 0;
     let gridRows = 0;
-    let charW = 1;
-    let charH = 1;
+    let charW = 0;
+    let charH = 0;
     let gridOffsetX = 0;
     let gridOffsetY = 0;
     let canvasW = 0;
@@ -97,7 +97,6 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         resources.select('atlas');
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, hiddenCanvas);
         params.setInt('numChars', chars.length);
-        scatterEffects.reset();
     };
 
     const uploadState = (name: 'scatterState' | 'spreadState'): UploadState => cells => {
@@ -105,41 +104,50 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8UI, gridCols, gridRows, 0, gl.RED_INTEGER, gl.UNSIGNED_BYTE, cells);
     };
 
-    const setupGrid = () => {
-        charW = Math.max(1, Math.floor(canvasW / options.numCols));
+    const buildShapeVectors = () => {
+        const shapeData = computeShapeVectors(chars, charW, charH);
+        // row 0: components [v0,v1,v2,v3], row 1: components [v4,v5,_,_]
+        const numChars = shapeData.length;
+        const charVectorData = new Float32Array(numChars * 8);
+        shapeData.forEach(({ vector }, i) => {
+            charVectorData.set(vector.slice(0, 4), i * 4);
+            charVectorData.set(vector.slice(4), (numChars + i) * 4);
+        });
+        resources.select('charVectors');
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, numChars, 2, 0, gl.RGBA, gl.FLOAT, charVectorData);
+    };
+
+    const setupCells = () => {
+        const nextCharW = Math.max(1, Math.floor(canvasW / options.numCols));
+        if (nextCharW === charW) return;
+        charW = nextCharW;
         // measure at double width, then scale the font so one glyph is exactly charW wide
         const probe = charW * 2;
         hiddenCtx.font = `${probe}px monospace`;
         charH = Math.max(1, Math.round(probe * charW / hiddenCtx.measureText('M').width));
-
-        gridCols = Math.ceil(canvasW / charW);
-        gridRows = Math.ceil(canvasH / charH);
-        gridOffsetX = Math.floor((canvasW - gridCols * charW) / 2);
-        gridOffsetY = Math.floor((canvasH - gridRows * charH) / 2);
-
-        params.setInt('resolution', canvasW, canvasH);
         params.setInt('cellSize', charW, charH);
-        params.setInt('gridSize', gridCols, gridRows);
-        params.setInt('gridOffset', gridOffsetX, gridOffsetY);
-
-        scatterEffects.setup(gridCols, gridRows, charW, charH, gridOffsetX, gridOffsetY, uploadState('scatterState'));
-        spreadEffects.setup(gridCols, gridRows, charW, charH, gridOffsetX, gridOffsetY, uploadState('spreadState'));
-
-        if (charMode === 'shape') {
-            const shapeData = computeShapeVectors(chars, charW, charH);
-            // row 0: components [v0,v1,v2,v3], row 1: components [v4,v5,_,_]
-            const numChars = shapeData.length;
-            const charVectorData = new Float32Array(numChars * 8);
-            shapeData.forEach(({ vector }, i) => {
-                charVectorData.set(vector.slice(0, 4), i * 4);
-                charVectorData.set(vector.slice(4), (numChars + i) * 4);
-            });
-            resources.select('charVectors');
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, numChars, 2, 0, gl.RGBA, gl.FLOAT, charVectorData);
-        }
-
-        resources.resizeCells(gridCols, gridRows);
+        if (charMode === 'shape') buildShapeVectors();
         buildAtlas();
+    };
+
+    const setupGrid = () => {
+        setupCells();
+
+        const cols = Math.ceil(canvasW / charW);
+        const rows = Math.ceil(canvasH / charH);
+        if (cols !== gridCols || rows !== gridRows) {
+            gridCols = cols;
+            gridRows = rows;
+            params.setInt('gridSize', cols, rows);
+            resources.resizeCells(cols, rows);
+        }
+        gridOffsetX = Math.floor((canvasW - cols * charW) / 2);
+        gridOffsetY = Math.floor((canvasH - rows * charH) / 2);
+        params.setInt('gridOffset', gridOffsetX, gridOffsetY);
+        params.setInt('resolution', canvasW, canvasH);
+
+        scatterEffects.setup(cols, rows, charW, charH, gridOffsetX, gridOffsetY, uploadState('scatterState'));
+        spreadEffects.setup(cols, rows, charW, charH, gridOffsetX, gridOffsetY, uploadState('spreadState'));
     };
 
     const setupCrop = () => {
@@ -344,7 +352,10 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
             options = next;
             if (loaded) {
                 if (next.numCols !== prev.numCols) setupGrid();
-                else if (next.scatterChars !== prev.scatterChars) buildAtlas();
+                if (next.scatterChars !== prev.scatterChars) {
+                    buildAtlas();
+                    scatterEffects.reset();
+                }
                 if (next.numCols !== prev.numCols || next.cropFocus !== prev.cropFocus) setupCrop();
                 if (next.maxDpr !== prev.maxDpr && rawSize) applyDeviceSize(rawSize);
                 else schedule();
