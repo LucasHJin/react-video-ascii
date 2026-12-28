@@ -32,7 +32,11 @@ export function playAnimatedImage(url: string, onFrame: (frame: VideoFrame) => v
 
         const { frameCount } = decoder.tracks.selectedTrack!;
         index = (index + 1) % frameCount;
-        if (index === 0 && loopsLeft-- <= 0) return;
+        if (index === 0 && loopsLeft-- <= 0) {
+            decoder.close();
+            decoder = null;
+            return;
+        }
         // keep the rhythm if this frame was slightly late, start a new one after a pause
         const now = performance.now();
         nextAt = (now - nextAt > delay ? now : nextAt) + delay;
