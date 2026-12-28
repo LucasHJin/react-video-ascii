@@ -123,7 +123,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     };
 
     const setupCells = () => {
-        const nextCharW = Math.max(1, Math.floor(canvasW / options.numCols));
+        const nextCharW = Math.max(1, Math.round(canvasW / options.numCols));
         if (nextCharW === charW) return;
         charW = nextCharW;
         charH = fitFontSize(hiddenCtx, charW);
