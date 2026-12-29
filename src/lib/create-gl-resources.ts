@@ -1,3 +1,4 @@
+import { REGION_COLS, REGION_ROWS } from './params';
 import { createProgram } from './webgl-utils';
 import vertexSrc from '../shaders/vertex.glsl';
 import regionsSrc from '../shaders/regions.glsl';
@@ -92,7 +93,7 @@ export function createGLResources(gl: WebGL2RenderingContext) {
 
         resizeCells(cols: number, rows: number) {
             select('regions');
-            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB10_A2, cols * 2, rows * 3, 0, gl.RGBA, gl.UNSIGNED_INT_2_10_10_10_REV, null);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB10_A2, cols * REGION_COLS, rows * REGION_ROWS, 0, gl.RGBA, gl.UNSIGNED_INT_2_10_10_10_REV, null);
             gl.bindFramebuffer(gl.FRAMEBUFFER, regionTarget);
             gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, textures.regions, 0);
             select('cells');
