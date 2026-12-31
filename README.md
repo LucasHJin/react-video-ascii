@@ -3,7 +3,7 @@
 React component optimized for rendering videos and images as ASCII using WebGL2. 
 
 <p align="center">
-  <img width="1512" height="949" alt="demo" src="https://github.com/user-attachments/assets/2b41b0af-e864-430d-ade5-0249335d1aac" />
+  <img width="1512" height="949" alt="A bird on a branch drawn in ASCII characters" src="https://raw.githubusercontent.com/LucasHJin/react-video-ascii/main/.github/demo.webp" />
 </p> 
 
 [Try it out!](https://video-ascii-demo.vercel.app/)
