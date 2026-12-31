@@ -31,12 +31,12 @@ export interface RevealEffectOptions {
 
 export type MediaType = 'auto' | 'video' | 'image';
 
-const IMAGE_EXTENSIONS = /\.(png|jpe?g|gif|webp|avif|bmp|svg)(?:[?#].*)?$/i;
+const IMAGE_URL = /^data:image\/|\.(png|jpe?g|gif|webp|avif|bmp|svg)(?:[?#].*)?$/i;
 
 export function resolveMediaType(src: string | string[], mediaType: MediaType): 'video' | 'image' {
     if (mediaType !== 'auto') return mediaType;
     const first = Array.isArray(src) ? src[0] : src;
-    return IMAGE_EXTENSIONS.test(first) ? 'image' : 'video';
+    return IMAGE_URL.test(first) ? 'image' : 'video';
 }
 
 interface BaseProps {

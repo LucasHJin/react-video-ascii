@@ -88,7 +88,7 @@ const [video, setVideo] = useState<HTMLVideoElement | null>(null);
 | Prop | Type | Default | Range | Description |
 |------|------|---------|-------|-------------|
 | `src` | `string \| string[]` | — | — | Video or image source URL(s). Multiple video URLs play sequentially. Required unless `media` is given. |
-| `mediaType` | `'auto' \| 'video' \| 'image'` | `'auto'` | — | How to load `src`. `auto` treats common image extensions as images and everything else as video. |
+| `mediaType` | `'auto' \| 'video' \| 'image'` | `'auto'` | — | How to load `src`. `auto` treats common image extensions and image data URLs as images, and everything else as video. Set it to `image` for image blob URLs and links with no extension. |
 | `media` | `HTMLVideoElement \| HTMLImageElement \| null` | — | — | A loaded element to sample instead of `src`. Pass `null` while it isn't ready. |
 | `videoMode` | `boolean` | `false` | — | Show original video/image colors instead of ASCII. |
 | `numColsRaw` | `number` | `250` | `20–1000` | Number of character columns. Characters are a whole number of pixels wide, so the real count can differ slightly. |
