@@ -94,7 +94,7 @@ const [video, setVideo] = useState<HTMLVideoElement | null>(null);
 | `saturationRaw` | `number` | `1.0` | `0.0–2.0` | Saturation multiplier. |
 | `bgOpacityRaw` | `number` | `0.3` | `0.0–1.0` | Background opacity. |
 | `chars` | `string` | *(standard)* | — | Character set, ordered dark to bright. Emoji and accented characters count as one character each. |
-| `fontFamily` | `string` | `'monospace'` | — | CSS font family for the characters, quoted if the name needs it: `"'Press Start 2P'"`. Web fonts are loaded on demand, so declare them (`@font-face`) before mounting. Monospace fonts look best. |
+| `fontFamily` | `string` | `'monospace'` | — | CSS font family for the characters, quoted if the name needs it: `"'Press Start 2P'"`. Web fonts are loaded on demand, so declare them (`@font-face`) before mounting. Monospace fonts look best. The default font differs between browsers, which changes the characters picked, so use a web font for a consistent look. |
 | `charMode` | `'shape' \| 'luminance'` | `'shape'` | — | `shape` matches glyph silhouettes; `luminance` uses brightness. |
 | `shapeContrast` | `number` | `2` | `1–4` | How strongly `shape` mode favors bright parts of a cell. Higher values give crisper, sparser characters. |
 | `mouseEffect` | `boolean \| MouseEffectOptions` | `true` | — | Mouse hover effects. `true` uses defaults. |
@@ -150,4 +150,8 @@ Passed to `revealEffect`. All fields optional.
 
 ### `chars`
 
-The default `chars` set is: `` `.',-_:!;|\"~+^lr[](\\/L)>t<v=Tz?icf1{sIxY*jJno}CZyVwmSXRqM$O%#9&NW0Q@``.
+The default set, ready to copy and change:
+
+```tsx
+<VideoAscii src="/video.mp4" chars={" `.',-_:!;|\"~+^lr[](\\/L)>t<v=Tz?icf1{sIxY*jJno}CZyVwmSXRqM$O%#9&NW0Q@"} />
+```
