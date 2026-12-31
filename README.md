@@ -81,6 +81,8 @@ const [video, setVideo] = useState<HTMLVideoElement | null>(null);
 
 > **Note 5:** Characters are redrawn at the screen's resolution after a pinch zoom, so they stay sharp. This does not cover zooming done with CSS transforms or a pinch inside an iframe. While zoomed in, content placed over the component needs a `z-index` if it comes before it in the page.
 
+> **Note 6:** Files from another site only work if that site allows it by sending an `Access-Control-Allow-Origin` header. With `media`, also set `crossOrigin="anonymous"` on your element before its `src`.
+
 ## Props
 
 | Prop | Type | Default | Range | Description |

@@ -124,9 +124,9 @@ function VideoAscii({
     return (
         <div ref={containerRef} className={className} style={{ height: '100%', width: '100%' }}>
             {external ? null : isImage ? (
-                <img ref={imageRef} src={firstSrc} alt="" style={{ display: "none" }} />
+                <img ref={imageRef} crossOrigin="anonymous" src={firstSrc} alt="" style={{ display: "none" }} />
             ) : (
-                <video ref={videoRef} muted playsInline autoPlay loop={!Array.isArray(src) || src.length === 1} style={{ display: "none" }}>
+                <video ref={videoRef} crossOrigin="anonymous" muted playsInline autoPlay loop={!Array.isArray(src) || src.length === 1} style={{ display: "none" }}>
                     <source src={firstSrc} type="video/mp4" />
                 </video>
             )}
