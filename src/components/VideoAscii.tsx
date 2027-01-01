@@ -1,6 +1,7 @@
 import { useRef, useEffect } from "react";
 import { DEFAULT_CHARS, parseProps, resolveMediaType } from "../lib/ascii-props";
 import type { Props } from "../lib/ascii-props";
+import { usePrecompiled } from "../lib/precompile";
 import { createRenderer } from "../lib/renderer";
 import type { Renderer, RendererOptions } from "../lib/renderer";
 
@@ -24,6 +25,7 @@ function VideoAscii({
         cropFocus = 'center',
         maxDpr,
         paused = false,
+        areas,
     }: Props) {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -31,12 +33,13 @@ function VideoAscii({
     const containerRef = useRef<HTMLDivElement | null>(null);
     const rendererRef = useRef<Renderer | null>(null);
 
+    const compiled = usePrecompiled();
     const external = src === undefined;
     const isImage = src !== undefined && resolveMediaType(src, mediaType) === 'image';
 
     const options: RendererOptions = {
         ...parseProps(numColsRaw, brightnessRaw, saturationRaw, bgOpacityRaw, mouseEffect, clickEffect, revealEffect, maxDpr, shapeContrast),
-        chars, charMode, videoMode, cropFocus, paused,
+        chars, charMode, videoMode, cropFocus, paused, areas,
         fontFamily: `${fontFamily}, monospace`,
     };
     const optionsRef = useRef(options);
@@ -47,18 +50,18 @@ function VideoAscii({
     });
 
     useEffect(() => {
-        if (!canvasRef.current || !containerRef.current) return;
+        if (!compiled || !canvasRef.current || !containerRef.current) return;
         const renderer = createRenderer(canvasRef.current, containerRef.current, optionsRef.current);
         rendererRef.current = renderer;
         return () => {
             rendererRef.current = null;
             renderer?.destroy();
         };
-    }, []);
+    }, [compiled]);
 
     useEffect(() => {
         const media = external ? mediaProp : isImage ? imageRef.current : videoRef.current;
-        if (!media) return;
+        if (!compiled || !media) return;
         const video = media instanceof HTMLVideoElement ? media : null;
         const image = media instanceof HTMLImageElement ? media : null;
 
@@ -117,7 +120,7 @@ function VideoAscii({
             }
             rendererRef.current?.detach();
         };
-    }, [src, mediaProp, external, isImage]);
+    }, [compiled, src, mediaProp, external, isImage]);
 
     const firstSrc = Array.isArray(src) ? src[0] : src;
 

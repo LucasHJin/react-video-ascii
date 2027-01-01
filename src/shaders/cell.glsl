@@ -6,6 +6,7 @@ precision highp usampler2D;
 
 #include params.glsl;
 #include color.glsl;
+#include areas.glsl;
 
 uniform sampler2D u_regions; // average colors, REGIONS per cell
 uniform sampler2D u_charVectors;
@@ -93,9 +94,12 @@ void main() {
     mat4 shape = mat4(0.0); // one brightness per region
     float average = 0.0;
     vec3 light = vec3(0.0);
+    // dark ink has to be dense where the media is dark
+    int area = findArea(cellToPixels(cell + 0.5), vec2(u_cellSize) * 0.5);
+    bool flipped = area >= 0 && u_areaBackgrounds[area].a > 0.0;
     for (int i = 0; i < REGIONS.x * REGIONS.y; i++) {
         vec3 region = texelFetch(u_regions, ivec2(cell) * REGIONS + ivec2(i % REGIONS.x, i / REGIONS.x), 0).rgb;
-        float brightness = dot(region, LUMA);
+        float brightness = flipped ? 1.0 - dot(region, LUMA) : dot(region, LUMA);
         shape[i / 4][i % 4] = brightness;
         average += brightness / float(REGIONS.x * REGIONS.y);
         light += toLinear(region);
@@ -112,7 +116,7 @@ void main() {
 
     uint glyph = 0u;
     if (!u_videoMode) {
-        glyph = u_shapeMatching ? matchShape(shape, average) : uint(dot(color, LUMA) * float(u_numChars - 1) + 0.001);
+        glyph = u_shapeMatching ? matchShape(shape, average) : uint((flipped ? 1.0 - dot(color, LUMA) : dot(color, LUMA)) * float(u_numChars - 1) + 0.001);
     }
     outCell = uvec2(glyph, uint(min(effectLight(cellToPixels(cell + 0.5)) * 256.0 + 0.5, 65535.0)));
 }

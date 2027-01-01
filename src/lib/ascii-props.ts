@@ -29,6 +29,15 @@ export interface RevealEffectOptions {
     duration?: number;
 }
 
+export interface AsciiArea {
+    // fractions of the component, from its top left corner
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    colors?: 'media' | 'inverted' | { ink: string; background: string };
+}
+
 export type MediaType = 'auto' | 'video' | 'image';
 
 const IMAGE_URL = /^data:image\/|\.(png|jpe?g|gif|webp|avif|bmp|svg)(?:[?#].*)?$/i;
@@ -56,6 +65,7 @@ interface BaseProps {
     cropFocus?: 'left' | 'center' | 'right';
     maxDpr?: number;
     paused?: boolean;
+    areas?: AsciiArea[]; // draws only inside these; everything else is see-through
 }
 
 export interface SourceProps extends BaseProps {
