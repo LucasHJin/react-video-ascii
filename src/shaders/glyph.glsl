@@ -6,6 +6,7 @@ precision highp usampler2D;
 
 #include params.glsl;
 #include color.glsl;
+#include areas.glsl;
 
 uniform sampler2D u_media;
 uniform sampler2D u_atlas;
@@ -38,10 +39,18 @@ void main() {
         background = color * u_bgOpacity;
     }
 
+    int area = findArea(pixel, vec2(0.0));
+    float mode = area < 0 ? 0.0 : u_areaInks[area].a;
+    if (mode == 1.0) {
+        color = u_areaInks[area].rgb;
+        background = u_areaBackgrounds[area].rgb;
+    }
+
     ivec2 atlasSize = textureSize(u_atlas, 0);
     int perRow = atlasSize.x / u_glyphSize.x;
     vec2 size = vec2(u_glyphSize);
     vec2 inGlyph = clamp(local * size, vec2(0.5), size - 0.5); // never blends in a neighbor
     float ink = texture(u_atlas, (vec2(glyph % perRow, glyph / perRow) * size + inGlyph) / vec2(atlasSize)).r;
-    fragColor = vec4(min(mix(background, isEffect ? vec3(1.0) : color, ink) * light, 1.0), 1.0);
+    vec3 result = min(mix(background, isEffect && mode != 1.0 ? vec3(1.0) : color, ink) * light, 1.0);
+    fragColor = vec4(mode == 2.0 ? 1.0 - result : result, 1.0);
 }

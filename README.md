@@ -105,6 +105,7 @@ const [video, setVideo] = useState<HTMLVideoElement | null>(null);
 | `cropFocus` | `'left' \| 'center' \| 'right'` | `'center'` | — | Determines where to anchor the cropping around. |
 | `maxDpr` | `number` | *(uncapped)* | `1–4` | Caps the device-pixel ratio the canvas renders at (renders normally at sharpest res). |
 | `paused` | `boolean` | `false` | — | Freezes the render loop while `true`. The canvas keeps showing a still frame, and setup and loading still happen, so unpausing is instant. |
+| `areas` | `AsciiArea[]` | — | up to 16 | Draws the characters only inside these boxes, and leaves the rest see-through. An empty array draws nothing. |
 | `className` | `string` | — | — | CSS class on the outer container. |
 
 ---
@@ -147,6 +148,27 @@ Passed to `revealEffect`. All fields optional.
 |-------|------|---------|-------|-------------|
 | `type` | `'diagonal' \| 'radial' \| 'random'` | `'random'` | — | Pattern in which characters appear on load. |
 | `duration` | `number` | `0.4` | `0.1–4` | Reveal animation duration in seconds. |
+
+---
+
+### `AsciiArea`
+
+One entry of `areas`. Useful for putting ASCII boxes over media you show yourself.
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `x`, `y`, `width`, `height` | `number` | — | The box, as fractions (`0–1`) of the component from its top left corner. |
+| `colors` | `'media' \| 'inverted' \| { ink: string, background: string }` | `'media'` | `media` keeps the colors of the picture and `inverted` flips them. `ink` and `background` take any CSS color; ink that is darker than the background is drawn where the picture is dark. |
+
+```tsx
+<VideoAscii
+  media={video}
+  areas={[
+    { x: 0.1, y: 0.2, width: 0.3, height: 0.2 },
+    { x: 0.6, y: 0.5, width: 0.2, height: 0.3, colors: { ink: '#000', background: '#fff' } },
+  ]}
+/>
+```
 
 ---
 

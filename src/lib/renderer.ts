@@ -1,5 +1,6 @@
 import { computeShapeVectors, drawGlyph, fitFontSize, splitGlyphs } from './ascii-utils';
-import type { ParsedProps } from './ascii-props';
+import type { AsciiArea, ParsedProps } from './ascii-props';
+import { clipToAreas, writeAreas } from './area-params';
 import { createGLResources } from './create-gl-resources';
 import { createParams, REGION_COLS, REGION_ROWS } from './params';
 import { createScatterEffect } from './scatter-effect';
@@ -29,6 +30,7 @@ export interface RendererOptions extends ParsedProps {
     cropFocus: 'left' | 'center' | 'right';
     fontFamily: string;
     paused: boolean;
+    areas?: AsciiArea[];
 }
 
 export interface Renderer {
@@ -88,6 +90,7 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
     let glyphs: string[] = [];
     let zoomGlyphW = 0;
     let zoomGlyphH = 0;
+    let shownAreas: AsciiArea[] | undefined;
 
     const getOptions = () => options;
     const pickScatterChar = () => Math.floor(Math.random() * scatterCount);
@@ -329,6 +332,12 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
 
     const drawFrame = () => {
         if (gl.isContextLost()) return;
+        if (options.areas !== shownAreas) {
+            shownAreas = options.areas;
+            canvas.style.clipPath = clipToAreas(shownAreas);
+        }
+        if (shownAreas?.length === 0) return;
+        writeAreas(params, shownAreas ?? [], canvasW, canvasH);
         params.setInt('videoMode', options.videoMode);
         params.setFloat('brightness', options.brightness);
         params.setFloat('saturation', options.saturation);
@@ -368,7 +377,8 @@ export function createRenderer(canvas: HTMLCanvasElement, container: HTMLElement
         gl.drawArrays(gl.TRIANGLES, 0, 3);
 
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        const view = zoomLayer.locate(canvasW);
+        if (shownAreas) zoomLayer.hide(); // the sharper copy isn't clipped
+        const view = shownAreas ? null : zoomLayer.locate(canvasW);
         if (view) drawZoomed(view);
         resources.drawGlyphs('atlas', charW, charH, 0, 0, 1, canvasW, canvasH);
         surface.present(canvasW, canvasH);

@@ -1,5 +1,6 @@
 export const MAX_TRAIL = 120;
 export const MAX_RIPPLES = 30;
+export const MAX_AREAS = 16;
 // 15 regions and their average make up a shape, which exactly fills a mat4
 export const REGION_COLS = 3;
 export const REGION_ROWS = 5;
@@ -28,10 +29,14 @@ const OFFSETS = {
     shapeContrast: 25,
     trailCount: 26,
     rippleCount: 27,
-    trail: 28,
-    ripples: 28 + MAX_TRAIL * 4,
+    areaCount: 28,
+    trail: 32, // arrays start on a multiple of 4
+    ripples: 32 + MAX_TRAIL * 4,
+    areas: 32 + (MAX_TRAIL + MAX_RIPPLES) * 4,
+    areaInks: 32 + (MAX_TRAIL + MAX_RIPPLES + MAX_AREAS) * 4,
+    areaBackgrounds: 32 + (MAX_TRAIL + MAX_RIPPLES + MAX_AREAS * 2) * 4,
 };
-const SIZE = OFFSETS.ripples + MAX_RIPPLES * 4;
+const SIZE = OFFSETS.areaBackgrounds + MAX_AREAS * 4;
 
 type ParamName = keyof typeof OFFSETS;
 
@@ -44,7 +49,10 @@ export function createParams(gl: WebGL2RenderingContext) {
 
     return {
         trail: floats.subarray(OFFSETS.trail, OFFSETS.ripples),
-        ripples: floats.subarray(OFFSETS.ripples),
+        ripples: floats.subarray(OFFSETS.ripples, OFFSETS.areas),
+        areas: floats.subarray(OFFSETS.areas, OFFSETS.areaInks),
+        areaInks: floats.subarray(OFFSETS.areaInks, OFFSETS.areaBackgrounds),
+        areaBackgrounds: floats.subarray(OFFSETS.areaBackgrounds),
 
         setFloat(name: ParamName, x: number, y?: number) {
             floats[OFFSETS[name]] = x;

@@ -76,6 +76,8 @@ export function createZoomLayer(canvas: HTMLCanvasElement, onChange: () => void)
     window.addEventListener('scroll', onScroll, { capture: true, passive: true });
 
     return {
+        hide,
+
         // moves the layer to the visible part and returns what to draw there
         locate(canvasW: number): ZoomView | null {
             if (!viewport || !ctx || scale <= 1) {

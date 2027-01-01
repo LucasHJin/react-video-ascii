@@ -24,6 +24,7 @@ function VideoAscii({
         cropFocus = 'center',
         maxDpr,
         paused = false,
+        areas,
     }: Props) {
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -36,7 +37,7 @@ function VideoAscii({
 
     const options: RendererOptions = {
         ...parseProps(numColsRaw, brightnessRaw, saturationRaw, bgOpacityRaw, mouseEffect, clickEffect, revealEffect, maxDpr, shapeContrast),
-        chars, charMode, videoMode, cropFocus, paused,
+        chars, charMode, videoMode, cropFocus, paused, areas,
         fontFamily: `${fontFamily}, monospace`,
     };
     const optionsRef = useRef(options);
