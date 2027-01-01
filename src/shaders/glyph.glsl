@@ -8,6 +8,8 @@ precision highp usampler2D;
 #include color.glsl;
 #include areas.glsl;
 
+#define MIN_INK 0.3
+
 uniform sampler2D u_media;
 uniform sampler2D u_atlas;
 uniform sampler2D u_cellColors;
@@ -42,8 +44,10 @@ void main() {
     int area = findArea(pixel, vec2(0.0));
     float mode = area < 0 ? 0.0 : u_areaInks[area].a;
     if (mode == 1.0) {
-        color = u_areaInks[area].rgb;
+        float tone = dot(color, vec3(0.299, 0.587, 0.114));
+        if (u_areaBackgrounds[area].a > 0.0) tone = 1.0 - tone;
         background = u_areaBackgrounds[area].rgb;
+        color = mix(background, u_areaInks[area].rgb, mix(MIN_INK, 1.0, tone)); // keeps the shading of the media
     }
 
     ivec2 atlasSize = textureSize(u_atlas, 0);
